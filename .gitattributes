@@ -1,0 +1,2 @@
+# Fins de ligne LF pour tous les fichiers texte (évite les warnings CRLF sous Windows)
+* text=auto eol=lf
