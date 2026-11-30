@@ -2,6 +2,11 @@
 
 ## [Non publié]
 
+### 2026-11-30 — Import Linxo : le fichier du compte Renard s'appelle « perso »
+- `lib/linxoImport.ts` (`detectSource`) : un CSV dont le nom contient `perso` est rattaché à la source `renard` ; un fichier nommé `renard` n'est plus reconnu. La valeur enregistrée en base, le badge et le filtre « Renard » de l'écran Paiements sont inchangés (pas de migration, déduplication préservée)
+- Nouvelle constante `EXPECTED_LINXO_FILENAMES` (`moulinet`, `bonsenfants`, `vieuxpalais`, `perso`), utilisée dans le message « Fichier ignoré (nom non reconnu, attendu : …) »
+- Tests : `src/lib/linxoImport.test.ts` mis à jour (perso → renard, renard non reconnu, 2 cas sur `EXPECTED_LINXO_FILENAMES`)
+
 ### 2026-11-10 — Fiche appartement : désactiver temporairement la visibilité « vacant »
 - **⚠️ Migration à exécuter manuellement** dans l'éditeur SQL Supabase : `supabase/migrations/20261110_apartments_temporarily_unavailable.sql` (`apartments.temporarily_unavailable BOOLEAN NOT NULL DEFAULT FALSE`). Avant la migration, le site fonctionne normalement (colonne lue via `to_jsonb` → `FALSE`) mais l'interrupteur admin renvoie une erreur visible.
 - Fiche appartement admin (`app/admin/apartments/[number]/page.tsx`) : nouvelle carte « Site vitrine » avec l'interrupteur « Indisponible temporairement » (`components/admin/TemporarilyUnavailableToggle.tsx`, zone tactile 44px, retour à l'état précédent + message d'erreur en cas d'échec) et pastille « Indisponible » dans l'en-tête

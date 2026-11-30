@@ -19,12 +19,16 @@ function makeAuth() {
 export const KNOWN_LINXO_SOURCES = ['moulinet', 'bonsenfants', 'vieuxpalais', 'renard'] as const
 export type LinxoSource = typeof KNOWN_LINXO_SOURCES[number]
 
+// Mot attendu dans le nom du fichier CSV pour chaque source. Le compte Renard
+// est exporté sous le nom « perso » : la source enregistrée reste `renard`.
+export const EXPECTED_LINXO_FILENAMES = ['moulinet', 'bonsenfants', 'vieuxpalais', 'perso'] as const
+
 export function detectSource(filename: string): LinxoSource | null {
   const lower = filename.toLowerCase()
   if (lower.includes('moulinet')) return 'moulinet'
   if (lower.includes('bonsenfants') || lower.includes('bons-enfants') || lower.includes('bons_enfants')) return 'bonsenfants'
   if (lower.includes('vieuxpalais') || lower.includes('vieux-palais') || lower.includes('vieux_palais') || lower.includes('vieux palais')) return 'vieuxpalais'
-  if (lower.includes('renard')) return 'renard'
+  if (lower.includes('perso')) return 'renard'
   return null
 }
 
@@ -151,10 +155,10 @@ export async function importLinxoCsvs(): Promise<LinxoImportResult> {
     const source = detectSource(file.name ?? '')
 
     // Liste fermée : un fichier CSV dont le nom ne correspond à aucune source
-    // connue (moulinet, bonsenfants, vieuxpalais, renard) est ignoré.
+    // connue (moulinet, bonsenfants, vieuxpalais, perso) est ignoré.
     if (!source) {
       errors.push(
-        `Fichier ignoré (nom non reconnu, attendu : ${KNOWN_LINXO_SOURCES.join(', ')}) : ${file.name}`
+        `Fichier ignoré (nom non reconnu, attendu : ${EXPECTED_LINXO_FILENAMES.join(', ')}) : ${file.name}`
       )
       continue
     }
