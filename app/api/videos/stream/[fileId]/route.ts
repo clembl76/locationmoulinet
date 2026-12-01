@@ -1,3 +1,4 @@
+import { authorizeDriveFile } from '@/lib/driveAccess'
 import { google } from 'googleapis'
 import type { NextRequest } from 'next/server'
 import { isDriveFileId } from '@/lib/inputValidation'
@@ -15,12 +16,16 @@ export async function GET(
   )
   auth.setCredentials({ refresh_token: process.env.GOOGLE_REFRESH_TOKEN })
 
+  const drive = google.drive({ version: 'v3', auth })
+  const access = await authorizeDriveFile({
+    drive, fileId, rootEnvName: 'GDRIVE_VIDEOS_FOLDER_ID', fields: 'mimeType, size',
+  })
+  if (!access.ok) return access.response
+
   const token = await auth.getAccessToken()
 
-  const drive = google.drive({ version: 'v3', auth })
-  const meta = await drive.files.get({ fileId, fields: 'mimeType, size' })
-  const mimeType = meta.data.mimeType ?? 'video/mp4'
-  const fileSize = meta.data.size ? parseInt(meta.data.size) : undefined
+  const mimeType = access.file.mimeType ?? 'video/mp4'
+  const fileSize = access.file.size ? parseInt(access.file.size) : undefined
 
   const rangeHeader = req.headers.get('range')
 
@@ -30,11 +35,12 @@ export async function GET(
   if (rangeHeader) upstreamHeaders['Range'] = rangeHeader
 
   const upstream = await fetch(
-    `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
     { headers: upstreamHeaders }
   )
 
   if (!upstream.ok && upstream.status !== 206) {
+    console.error(`[drive] lecture de la vidéo ${JSON.stringify(fileId)} impossible (statut ${upstream.status})`)
     return new Response('Not found', { status: 404 })
   }
 

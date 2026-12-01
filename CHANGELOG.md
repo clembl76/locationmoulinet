@@ -2,6 +2,15 @@
 
 ## [Non publié]
 
+### 2026-12-01 — Sécurité : les proxys Drive publics ne servent que les photos et vidéos du site
+- **Constat** : `/api/photos/img/[fileId]` et `/api/videos/stream/[fileId]` servaient tout fichier Drive lisible par le compte OAuth du propriétaire dès qu'on en connaissait l'identifiant
+- Nouveau `lib/driveAccess.ts` (`authorizeDriveFile`) : seuls les fichiers placés en `dossier racine / sous-dossier d'appartement / fichier` sont servis, sous `GDRIVE_PHOTOS_FOLDER_ID` pour les photos et `GDRIVE_VIDEOS_FOLDER_ID` pour les vidéos. Sinon 404 : fichier ailleurs, posé à la racine, plus profond, à la corbeille (ou dans un sous-dossier à la corbeille), inexistant, ou variable d'environnement absente
+- Une erreur Drive autre que « introuvable » (panne, quota, jeton expiré) répond 502 sans rien servir. La route vidéo répondait auparavant par une erreur 500 pour un identifiant inexistant
+- Coût : le verdict de chaque dossier est mis en cache 10 minutes par instance serveur (appels simultanés mutualisés). Vignettes et vidéos gardent le même nombre d'appels par fichier (parents lus avec les métadonnées déjà demandées) ; une photo en taille réelle en coûte un de plus ; s'ajoute une lecture par dossier et par période de cache. En-têtes de cache CDN inchangés. Un dossier déplacé hors de la racine peut rester servi jusqu'à 10 minutes (hors copies déjà en cache CDN ou navigateur)
+- Refus et erreurs Drive journalisés (préfixe `[drive]`), y compris l'échec de la liste des sous-dossiers (`getFolderForApartment`, auparavant silencieux), le repli quand une vignette échoue et les échecs de téléchargement
+- Listes `/api/photos/[number]` et `/api/videos/[number]` : le numéro reçu dans l'URL entrait sans validation dans une expression régulière (`matchesApartment`). Il passe désormais par `isApartmentNumber` avant tout appel à Drive ; un numéro invalide répond 404 avec `{ photos: [] }` / `{ videos: [] }` et est journalisé
+- Tests : `src/lib/driveAccess.test.ts`, `src/lib/drivePhotos.test.ts`, `src/app/api/driveProxies.test.ts`, `src/app/api/driveListRoutes.test.ts` et Drive simulé `src/test/fakeDrive.ts` (identifiants factices au format accepté par `isDriveFileId`)
+
 ### 2026-11-30 — Sécurité : injections SQL, contrôle d'accès des server actions et droits de `run_sql`
 - **⚠️ Ordre de déploiement** : 1) déployer ce code (`SUPABASE_SERVICE_ROLE_KEY` doit être définie au build comme à l'exécution) ; 2) **aussitôt après**, exécuter à la main `supabase/migrations/20261130_secure_run_sql.sql` dans l'éditeur SQL Supabase. Tant que la migration n'est pas passée, la base reste lisible avec la seule clé anon
 - **Constat en base** (catalogue, lecture seule) : `run_sql` est `SECURITY DEFINER`, propriété de `postgres` (BYPASSRLS), exécutable par `anon` et `authenticated`, et pas en lecture seule (contrairement à ce qu'indiquaient les commentaires du dépôt). La migration la réserve à `service_role`, la passe en `SECURITY INVOKER` + `STABLE` + `search_path` fixé, retire l'exécution de `rls_auto_enable`, les 6 policies `anon insert` et les 2 policies « Authenticated users can do everything »
