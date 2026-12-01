@@ -6,6 +6,7 @@ import {
   getInstallationAction,
   updateInstallationAction,
   updateChargesTypeAction,
+  type SaveResult,
 } from '@/app/admin/inventory/summaryActions'
 import type { EdlInstallation } from '@/lib/adminData'
 import { buttonClass } from '@/lib/buttonStyles'
@@ -33,6 +34,7 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
   const [chargesType, setChargesType] = useState<'forfait' | 'compteurs'>('forfait')
   const [meterReadings, setMeterReadings] = useState('')
   const [savingCharges, setSavingCharges] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   const { loading, error: loadError } = useKeyedLoad(
     apartmentId,
@@ -52,17 +54,35 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
     setEditing(true)
   }
 
+  async function persist(save: () => Promise<SaveResult>): Promise<boolean> {
+    setSaveError('')
+    let message: string
+    try {
+      const result = await save()
+      if (result.ok) return true
+      message = result.error
+    } catch (e) {
+      message = e instanceof Error ? e.message : 'Erreur inconnue'
+    }
+    console.error('Installations : échec de l\'enregistrement', apartmentId, message)
+    setSaveError(message)
+    return false
+  }
+
   async function handleSave() {
     setSaving(true)
     const hot = draftHot.trim() || null
     const heat = draftHeating.trim() || null
-    await updateInstallationAction(apartmentId, hot, heat)
-    setInstallation(prev => ({ ...(prev ?? { charges_type: null, meter_readings: null, deposit_notes: null, tenant_notes_exit: null }), hot_water: hot, heating: heat }))
+    const saved = await persist(() => updateInstallationAction(apartmentId, hot, heat))
     setSaving(false)
+    if (!saved) return
+    setInstallation(prev => ({ ...(prev ?? { charges_type: null, meter_readings: null, deposit_notes: null, tenant_notes_exit: null }), hot_water: hot, heating: heat }))
     setEditing(false)
   }
 
   async function handleChargesTypeChange(newType: 'forfait' | 'compteurs') {
+    const previousType = chargesType
+    const previousReadings = meterReadings
     setChargesType(newType)
     const readings = newType === 'compteurs'
       ? (meterReadings || METER_READINGS_TEMPLATE)
@@ -71,25 +91,31 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
       setMeterReadings(METER_READINGS_TEMPLATE)
     }
     setSavingCharges(true)
-    await updateChargesTypeAction(apartmentId, newType, readings)
+    const saved = await persist(() => updateChargesTypeAction(apartmentId, newType, readings))
+    setSavingCharges(false)
+    if (!saved) {
+      setChargesType(previousType)
+      setMeterReadings(previousReadings)
+      return
+    }
     setInstallation(prev => ({
       ...(prev ?? { hot_water: null, heating: null, deposit_notes: null, tenant_notes_exit: null }),
       charges_type: newType,
       meter_readings: readings,
     }))
-    setSavingCharges(false)
   }
 
   async function handleMeterReadingsBlur() {
     if (chargesType !== 'compteurs') return
     setSavingCharges(true)
-    await updateChargesTypeAction(apartmentId, 'compteurs', meterReadings || null)
+    const saved = await persist(() => updateChargesTypeAction(apartmentId, 'compteurs', meterReadings || null))
+    setSavingCharges(false)
+    if (!saved) return
     setInstallation(prev => ({
       ...(prev ?? { hot_water: null, heating: null, deposit_notes: null, tenant_notes_exit: null }),
       charges_type: 'compteurs',
       meter_readings: meterReadings || null,
     }))
-    setSavingCharges(false)
   }
 
   const hasValues = installation && (installation.hot_water || installation.heating)
@@ -155,7 +181,7 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
                     {saving ? 'Enregistrement…' : 'Enregistrer'}
                   </button>
                   <button
-                    onClick={() => setEditing(false)}
+                    onClick={() => { setEditing(false); setSaveError('') }}
                     className={buttonClass({ variant: 'ghost' })}
                   >
                     Annuler
@@ -184,6 +210,8 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
                 )}
               </div>
             )}
+
+            {saveError && <p role="alert" className="text-xs text-red-500">Enregistrement impossible : {saveError}</p>}
 
             {/* Toggle Charges */}
             <div className="border-t border-gray-100 pt-4 space-y-3">

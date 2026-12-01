@@ -3,13 +3,14 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import EdlFigeView from '@/components/admin/EdlFigeView'
 import { generateEdlFigePdfAction } from '@/app/admin/inventory/edlFigePdfActions'
+import { updateChargesTypeAction } from '@/app/admin/inventory/summaryActions'
 import type { ApartmentWithLease, EdlInstallation, EdlKey } from '@/lib/adminData'
 import type { LeaseDates, EdlFigeHeader } from '@/app/admin/inventory/summaryActions'
 import type { InventoryRow } from '@/app/admin/inventory/actions'
 import type { SurfaceRow } from '@/app/admin/inventory/surfacesActions'
 
 vi.mock('@/app/admin/inventory/summaryActions', () => ({
-  updateChargesTypeAction: vi.fn().mockResolvedValue(undefined),
+  updateChargesTypeAction: vi.fn().mockResolvedValue({ ok: true }),
   updateDepositNotesAction: vi.fn().mockResolvedValue(undefined),
   updateTenantNotesExitAction: vi.fn().mockResolvedValue(undefined),
 }))
@@ -93,6 +94,23 @@ const header: EdlFigeHeader = {
   owner_phone: '0701020304',
   owner_email: 'pierre.martin@email.com',
 }
+
+describe('EdlFigeView — relevé des consommations refusé', () => {
+  it('affiche et journalise le refus, en conservant la saisie', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(updateChargesTypeAction).mockResolvedValueOnce({ ok: false, error: 'refus de la base' })
+    const user = userEvent.setup()
+    render(<EdlFigeView apt={apt} leaseDates={leaseDates} installation={installation}
+      keys={keys} inventory={inventory} surfaces={surfaces} header={null} />)
+    const area = screen.getByDisplayValue('Charges au forfait, aucun relevé des compteurs.')
+    await user.type(area, ' Ajout')
+    await user.tab()
+    expect(await screen.findByText('Enregistrement impossible : refus de la base')).toBeInTheDocument()
+    expect(screen.getByDisplayValue(/Ajout$/)).toBeInTheDocument()
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
+  })
+})
 
 describe('EdlFigeView — affichage général', () => {
   it('affiche le titre avec le numéro apt et le locataire', () => {

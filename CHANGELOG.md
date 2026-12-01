@@ -2,6 +2,12 @@
 
 ## [Non publié]
 
+### 2026-12-01 — Inventaire : saisie liée au bon appartement, refus d'enregistrement affichés
+- `InventoryManager.tsx` : les panneaux Installations et Clés sont recréés à chaque changement d'appartement. La saisie non enregistrée est abandonnée (auparavant, la saisie des installations pouvait être enregistrée sur l'appartement suivant)
+- `updateInstallationAction` et `updateChargesTypeAction` contrôlent l'erreur de la base et renvoient `{ ok }` / `{ ok, error }`
+- Le panneau Installations et le relevé de l'état des lieux affichent et journalisent un enregistrement refusé ; la saisie est conservée, un changement de mode de charges refusé est annulé
+- Tests : `InventoryManagerApartmentSwitch.test.tsx` et `installationSave.test.ts` (nouveaux), `ApartmentInstallationPanel.test.tsx`, `EdlFigeView.test.tsx`
+
 ### 2026-11-30 — Sécurité : injections SQL, contrôle d'accès des server actions et droits de `run_sql`
 - **⚠️ Ordre de déploiement** : 1) déployer ce code (`SUPABASE_SERVICE_ROLE_KEY` doit être définie au build comme à l'exécution) ; 2) **aussitôt après**, exécuter à la main `supabase/migrations/20261130_secure_run_sql.sql` dans l'éditeur SQL Supabase. Tant que la migration n'est pas passée, la base reste lisible avec la seule clé anon
 - **Constat en base** (catalogue, lecture seule) : `run_sql` est `SECURITY DEFINER`, propriété de `postgres` (BYPASSRLS), exécutable par `anon` et `authenticated`, et pas en lecture seule (contrairement à ce qu'indiquaient les commentaires du dépôt). La migration la réserve à `service_role`, la passe en `SECURITY INVOKER` + `STABLE` + `search_path` fixé, retire l'exécution de `rls_auto_enable`, les 6 policies `anon insert` et les 2 policies « Authenticated users can do everything »

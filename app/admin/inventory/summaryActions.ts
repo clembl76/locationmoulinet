@@ -1,6 +1,6 @@
 'use server'
 
-import { requireAdmin } from '@/lib/auth'
+import { denyUnlessAdmin, requireAdmin } from '@/lib/auth'
 import { runSqlAdmin } from '@/lib/adminData'
 import { sql, sqlUuid } from '@/lib/sqlSafe'
 import { createAdminClient } from '@/lib/supabaseAdmin'
@@ -79,34 +79,43 @@ export async function getEdlFigeHeaderAction(leaseId: string): Promise<EdlFigeHe
   return rows[0] ?? null
 }
 
+export type SaveResult = { ok: true } | { ok: false; error: string }
+
+async function upsertInstallation(
+  context: string,
+  row: { apartment_id: string; hot_water?: string | null; heating?: string | null; charges_type?: string; meter_readings?: string | null },
+): Promise<SaveResult> {
+  try {
+    const { error } = await createAdminClient()
+      .from('apartment_installation')
+      .upsert(row, { onConflict: 'apartment_id' })
+    if (error) throw new Error(error.message)
+    return { ok: true }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'Erreur inconnue'
+    console.error(`${context} : échec`, row.apartment_id, message)
+    return { ok: false, error: message }
+  }
+}
+
 export async function updateInstallationAction(
   apartmentId: string,
   hot_water: string | null,
   heating: string | null,
-): Promise<void> {
-  await requireAdmin('updateInstallationAction')
-  const admin = createAdminClient()
-  await admin
-    .from('apartment_installation')
-    .upsert(
-      { apartment_id: apartmentId, hot_water, heating },
-      { onConflict: 'apartment_id' },
-    )
+): Promise<SaveResult> {
+  const denied = await denyUnlessAdmin('updateInstallationAction')
+  if (denied) return denied
+  return upsertInstallation('updateInstallationAction', { apartment_id: apartmentId, hot_water, heating })
 }
 
 export async function updateChargesTypeAction(
   apartmentId: string,
   charges_type: string,
   meter_readings: string | null,
-): Promise<void> {
-  await requireAdmin('updateChargesTypeAction')
-  const admin = createAdminClient()
-  await admin
-    .from('apartment_installation')
-    .upsert(
-      { apartment_id: apartmentId, charges_type, meter_readings },
-      { onConflict: 'apartment_id' },
-    )
+): Promise<SaveResult> {
+  const denied = await denyUnlessAdmin('updateChargesTypeAction')
+  if (denied) return denied
+  return upsertInstallation('updateChargesTypeAction', { apartment_id: apartmentId, charges_type, meter_readings })
 }
 
 export async function getInstallationAction(apartmentId: string): Promise<EdlInstallation | null> {

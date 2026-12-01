@@ -502,10 +502,10 @@ export default function InventoryManager({
       )}
 
       {/* Clés de l'appartement */}
-      {aptId && <ApartmentKeysPanel apartmentId={aptId} />}
+      {aptId && <ApartmentKeysPanel key={`keys-${aptId}`} apartmentId={aptId} />}
 
       {/* Installations */}
-      {aptId && <ApartmentInstallationPanel apartmentId={aptId} />}
+      {aptId && <ApartmentInstallationPanel key={`installation-${aptId}`} apartmentId={aptId} />}
 
       {/* Inventaire */}
       {aptId && (
