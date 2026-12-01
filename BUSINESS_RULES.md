@@ -113,8 +113,12 @@ Ces trois entités restent **séparées** (tables distinctes, pas de migration a
 
 | Opération | Client à utiliser |
 |---|---|
-| SELECT (lecture) | `db()` via `run_sql` RPC (clé anon) |
+| SELECT (lecture) | `runSql` / `runSqlAdmin` via la RPC `run_sql` (clé service role, côté serveur uniquement) |
 | INSERT / UPDATE / DELETE | `createAdminClient()` (clé service role) |
+
+**Sécurité SQL** : construire les requêtes avec le gabarit `sql` et les fonctions de `lib/sqlSafe.ts` (`sqlUuid`, `sqlUuidList`, `sqlInt`, `sqlDate`, `sqlText`). Ne jamais exposer la clé service role au navigateur. `run_sql` ne doit pas être exécutable par `PUBLIC`, `anon` ou `authenticated`.
+
+**Contrôle d'accès** : chaque server action et route d'API d'administration vérifie elle-même la session avec `lib/auth.ts` (`proxy.ts` ne protège pas les server actions). Le rôle `viewer` n'a accès à aucune de ces actions.
 
 **Règle critique** : les champs de type **enum PostgreSQL** ne supportent pas `ILIKE` directement. Toujours caster : `field::text ILIKE '%valeur%'`.
 
