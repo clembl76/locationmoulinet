@@ -42,7 +42,8 @@ for (const line of readFileSync(envPath, 'utf-8').split('\n')) {
   env[key] = val
 }
 
-const reader = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } })
+// run_sql est réservée à la clé service role (migration 20261130_secure_run_sql.sql)
+const reader = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
 
 const { data: apartments, error: aptError } = await reader.rpc('run_sql', {
   query: `SELECT a.id, a.number, b.short_name AS building FROM apartments a JOIN buildings b ON b.id = a.building_id`,

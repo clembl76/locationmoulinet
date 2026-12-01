@@ -1,8 +1,10 @@
 'use server'
 
+import { denyUnlessAdmin } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { getQuittanceData, generateQuittancePdf, createGmailDraft, getQuittanceCautionData, generateQuittanceCautionPdf, createGmailDraftCaution, getAttestationData, generateAttestationPdf, createGmailDraftAttestation, createCalendarPreavisEvent, createGmailDraftPreavis, sendTenantListEmail, moveTenantFolderToArchive, createGmailDraftEdlEntree, getAttestationLoyerCafData, generateAttestationLoyerCafPdf, createGmailDraftAttestationLoyerCaf } from '@/lib/quittance'
 import { runSqlAdmin } from '@/lib/adminData'
+import { sql, sqlInt, sqlUuid } from '@/lib/sqlSafe'
 import { revalidatePath } from 'next/cache'
 
 export async function savePreavisAction(
@@ -10,6 +12,8 @@ export async function savePreavisAction(
   aptNumber: string,
   moveOutDate: string
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('savePreavisAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
 
@@ -57,7 +61,7 @@ export async function savePreavisAction(
         building_address: string
         building_short_name: string
       }>(
-        `SELECT l.rent_including_charges, l.deposit,
+        sql`SELECT l.rent_including_charges, l.deposit,
                 t.email AS tenant_email,
                 t.first_name AS tenant_first_name,
                 t.last_name AS tenant_last_name,
@@ -70,7 +74,7 @@ export async function savePreavisAction(
          JOIN buildings b ON b.id = a.building_id
          LEFT JOIN lease_tenants lt ON lt.lease_id = l.id
          LEFT JOIN tenants t ON t.id = lt.tenant_id
-         WHERE l.id = '${leaseId}'
+         WHERE l.id = ${sqlUuid(leaseId)}
          LIMIT 1`
       )
       const rentCC = leaseRows[0]?.rent_including_charges ?? 0
@@ -80,7 +84,7 @@ export async function savePreavisAction(
 
         // Upsert : mettre à jour si le loyer du mois existe déjà, sinon créer
         const existing = await runSqlAdmin<{ id: string }>(
-          `SELECT id FROM rents WHERE lease_id = '${leaseId}' AND year = ${year} AND month = ${month} LIMIT 1`
+          sql`SELECT id FROM rents WHERE lease_id = ${sqlUuid(leaseId)} AND year = ${sqlInt(year)} AND month = ${sqlInt(month)} LIMIT 1`
         )
 
         if (existing[0]) {
@@ -133,8 +137,9 @@ export async function savePreavisAction(
           moveDate: moveOutDate,
         }).catch(() => { /* non-bloquant */ })
       }
-    } catch {
+    } catch (e) {
       // Non-bloquant — le préavis est enregistré même si le loyer échoue
+      console.error(`[savePreavisAction] loyer prorata ou e-mails en échec (bail ${leaseId})`, e)
     }
 
     // 3. Créer l'événement calendrier (best-effort)
@@ -155,12 +160,18 @@ export async function savePreavisAction(
 
 export type EditableLeaseDateField = 'move_in_inspection_date' | 'signing_date' | 'end_date'
 
+// Le type TypeScript ne contrôle rien à l'exécution : la colonne est vérifiée ici.
+const EDITABLE_LEASE_DATE_FIELDS: readonly string[] = ['move_in_inspection_date', 'signing_date', 'end_date']
+
 export async function updateLeaseDateAction(
   leaseId: string,
   aptNumber: string,
   field: EditableLeaseDateField,
   value: string
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateLeaseDateAction')
+  if (denied) return denied
+  if (!EDITABLE_LEASE_DATE_FIELDS.includes(field)) return { ok: false, error: 'Champ non modifiable' }
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -186,6 +197,8 @@ export async function markReceivedAndGenerateQuittance(
   year: number,
   month: number
 ): Promise<QuittanceActionResult> {
+  const denied = await denyUnlessAdmin('markReceivedAndGenerateQuittance')
+  if (denied) return denied
   try {
     // 1. Récupérer le montant attendu
     const admin = createAdminClient()
@@ -233,6 +246,8 @@ export async function setRentWrittenOffAction(
   aptNumber: string,
   value: boolean
 ): Promise<{ ok: boolean; error?: string; writtenOffAt?: string | null }> {
+  const denied = await denyUnlessAdmin('setRentWrittenOffAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const now = new Date()
@@ -263,6 +278,8 @@ export async function updateRentNotesAction(
   aptNumber: string,
   notes: string
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateRentNotesAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -282,6 +299,8 @@ export async function generateQuittanceCautionAction(
   leaseId: string,
   aptNumber: string
 ): Promise<QuittanceActionResult> {
+  const denied = await denyUnlessAdmin('generateQuittanceCautionAction')
+  if (denied) return denied
   try {
     const data = await getQuittanceCautionData(leaseId)
     if (!data) throw new Error('Données du bail introuvables')
@@ -302,6 +321,8 @@ export async function updateInsuranceAttestationAction(
   aptNumber: string,
   value: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateInsuranceAttestationAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -326,6 +347,8 @@ export async function updateEdlSentAction(
   aptNumber: string,
   value: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateEdlSentAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -345,6 +368,8 @@ export async function updateMoveInDateConfirmedAction(
   aptNumber: string,
   value: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateMoveInDateConfirmedAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -364,6 +389,8 @@ export async function updateListingPublishedAction(
   aptNumber: string,
   value: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateListingPublishedAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -384,6 +411,8 @@ export async function updateDocusignUrlsAction(
   leaseUrl: string | null,
   edlUrl: string | null
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateDocusignUrlsAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -403,6 +432,8 @@ export async function updateDepositPaidAction(
   aptNumber: string,
   value: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateDepositPaidAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -421,6 +452,8 @@ export async function generateAttestationAction(
   leaseId: string,
   aptNumber: string
 ): Promise<QuittanceActionResult> {
+  const denied = await denyUnlessAdmin('generateAttestationAction')
+  if (denied) return denied
   try {
     const data = await getAttestationData(leaseId)
     if (!data) throw new Error('Données du bail introuvables')
@@ -440,6 +473,8 @@ export async function generateAttestationLoyerCafAction(
   aptNumber: string,
   tenantIsUpToDate: boolean
 ): Promise<QuittanceActionResult> {
+  const denied = await denyUnlessAdmin('generateAttestationLoyerCafAction')
+  if (denied) return denied
   try {
     const data = await getAttestationLoyerCafData(leaseId, tenantIsUpToDate)
     if (!data) throw new Error('Données du bail introuvables')
@@ -461,6 +496,8 @@ export type EdlEntreeEmailActionResult =
 export async function generateEdlEntreeEmailAction(
   tenantEmail: string | null
 ): Promise<EdlEntreeEmailActionResult> {
+  const denied = await denyUnlessAdmin('generateEdlEntreeEmailAction')
+  if (denied) return denied
   try {
     if (!tenantEmail) throw new Error('Email locataire introuvable')
     await createGmailDraftEdlEntree(tenantEmail)
@@ -475,6 +512,8 @@ export async function updateEdlSignedAction(
   aptNumber: string,
   value: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateEdlSignedAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -495,6 +534,8 @@ export async function updateDepositReturnedAction(
   aptNumber: string,
   value: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateDepositReturnedAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -514,6 +555,8 @@ export async function archiveLeaseAction(
   leaseId: string,
   aptNumber: string
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('archiveLeaseAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -523,11 +566,14 @@ export async function archiveLeaseAction(
     if (error) throw new Error(error.message)
 
     // Déplacer le dossier Drive vers Archive (best-effort, non-bloquant)
-    const tenantRows = await runSqlAdmin<{ last_name: string }>(`
+    const tenantRows = await runSqlAdmin<{ last_name: string }>(sql`
       SELECT t.last_name FROM lease_tenants lt
       JOIN tenants t ON t.id = lt.tenant_id
-      WHERE lt.lease_id = '${leaseId}' LIMIT 1
-    `).catch(() => [])
+      WHERE lt.lease_id = ${sqlUuid(leaseId)} LIMIT 1
+    `).catch(e => {
+      console.error(`[archiveLeaseAction] locataire introuvable, dossier Drive non archivé (bail ${leaseId})`, e)
+      return [] as { last_name: string }[]
+    })
     if (tenantRows[0]?.last_name) {
       moveTenantFolderToArchive(aptNumber, tenantRows[0].last_name).catch(() => { /* non-bloquant */ })
     }
@@ -547,6 +593,8 @@ export async function updateTemporarilyUnavailableAction(
   aptNumber: string,
   value: boolean
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateTemporarilyUnavailableAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin

@@ -1,11 +1,14 @@
 'use server'
 
+import { denyUnlessAdmin } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { revalidatePath } from 'next/cache'
 
 // ── Supprimer une visite (et ses dépendances) ────────────────────────────────
 
 export async function deleteVisitAction(visitorId: string): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('deleteVisitAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
 

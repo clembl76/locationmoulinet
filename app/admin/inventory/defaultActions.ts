@@ -1,5 +1,6 @@
 'use server'
 
+import { denyUnlessAdmin } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { revalidatePath } from 'next/cache'
 import { DEFAULT_INVENTORY, DEFAULT_EDL, DEFAULT_INVENTORY_NAMED } from '@/app/admin/inventory/defaultData'
@@ -7,6 +8,8 @@ import { DEFAULT_INVENTORY, DEFAULT_EDL, DEFAULT_INVENTORY_NAMED } from '@/app/a
 export async function fillDefaultAction(
   apartmentId: string,
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('fillDefaultAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
 

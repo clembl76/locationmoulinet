@@ -2,11 +2,12 @@ import RecapGrid, { RecapApartment } from '@/components/RecapGrid'
 import { getApartmentStatus } from '@/lib/apartmentStatus'
 import { runSqlAdmin, EXCLUDE_BUREAU, APT_TEMPORARILY_UNAVAILABLE } from '@/lib/adminData'
 import Link from 'next/link'
+import { sql } from '@/lib/sqlSafe'
 
 export default async function RecapPage() {
   const now = new Date()
 
-  const data = await runSqlAdmin<RecapApartment>(`
+  const data = await runSqlAdmin<RecapApartment>(sql`
     SELECT
       a.id,
       a.number,

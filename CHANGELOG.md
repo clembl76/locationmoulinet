@@ -2,6 +2,19 @@
 
 ## [Non publié]
 
+### 2026-11-30 — Sécurité : injections SQL, contrôle d'accès des server actions et droits de `run_sql`
+- **⚠️ Ordre de déploiement** : 1) déployer ce code (`SUPABASE_SERVICE_ROLE_KEY` doit être définie au build comme à l'exécution) ; 2) **aussitôt après**, exécuter à la main `supabase/migrations/20261130_secure_run_sql.sql` dans l'éditeur SQL Supabase. Tant que la migration n'est pas passée, la base reste lisible avec la seule clé anon
+- **Constat en base** (catalogue, lecture seule) : `run_sql` est `SECURITY DEFINER`, propriété de `postgres` (BYPASSRLS), exécutable par `anon` et `authenticated`, et pas en lecture seule (contrairement à ce qu'indiquaient les commentaires du dépôt). La migration la réserve à `service_role`, la passe en `SECURITY INVOKER` + `STABLE` + `search_path` fixé, retire l'exécution de `rls_auto_enable`, les 6 policies `anon insert` et les 2 policies « Authenticated users can do everything »
+- **Injections SQL** : des valeurs reçues du client étaient interpolées sans échappement, dont certaines accessibles sans connexion (segment d'URL de `/apartments/[number]`, date et `apartment_ids` des actions de `/visiter`). Nouveau `lib/sqlSafe.ts` (gabarit `sql` + `sqlUuid`, `sqlUuidList`, `sqlInt`, `sqlDate`, `sqlText`, validés à l'exécution) ; `runSql` / `runSqlAdmin` n'acceptent plus que le type `Sql`, une interpolation brute échoue à la compilation. Toutes les requêtes sont converties ; `run_sql` est désormais appelée avec la clé service role
+- **Contrôle d'accès** : aucune server action ne vérifiait la session (`proxy.ts` ne les protège pas) et `/api/admin/*` n'était pas couvert par le proxy. Nouveau `lib/auth.ts` ; les 67 actions d'administration et les 5 routes `/api/admin/*` exigent un compte admin. Le rôle `viewer` ne peut plus rien modifier (les boutons encore visibles pour lui renvoient « Accès refusé »)
+- **Validation des entrées** (`lib/inputValidation.ts`) : formulaires `/visiter` et `/candidater` (UUID, e-mails sans saut de ligne ni liste, dates, heure, numéro d'appartement), jokers ILIKE retirés du téléphone, listes blanches de colonnes vérifiées à l'exécution (édition fiche candidat, dates du bail, PATCH Linxo), format des identifiants de fichiers Drive sur les proxys photos/vidéos
+- **Connexion** : un `ADMIN_PASSWORD` ou `VIEWER_PASSWORD` absent n'accepte plus une saisie vide
+- `/admin/inventory?apt=inconnu` : le paramètre est ignoré au lieu de provoquer une erreur PostgreSQL
+- Erreurs auparavant silencieuses désormais journalisées dans les blocs touchés (`getAvailableSlotsAction`, `createVisitorAction`, `savePreavisAction`, `archiveLeaseAction`, liste de `/admin/inventory`)
+- `scripts/import_loyers_historique.mjs` et `import_revenus_courte_duree.mjs` : lecture avec la clé service role
+- **À mettre à jour par le propriétaire du projet** (non modifiables par l'agent DEV) : `BUSINESS_RULES.md` §Accès base de données (« clé anon » → clé service role, requêtes via `sql`) et `TEST_PROTOCOL.md` (ligne sur `run_sql`)
+- Tests : nouveaux `src/lib/sqlSafe.test.ts`, `inputValidation.test.ts`, `auth.test.ts`, `src/app/serverActionsAuth.test.ts` (chaque action refuse sans session et en `viewer` ; échoue si un nouveau fichier `'use server'` n'est pas classé), `src/app/sqlInjection.test.ts`, `src/app/api/routes.test.ts` ; tests existants adaptés (session simulée, vrais UUID) et complétés
+
 ### 2026-11-30 — Une seule liste de pièces
 - **⚠️ Migration à exécuter manuellement** dans l'éditeur SQL Supabase : `supabase/migrations/20261130_unify_room_type.sql`. Elle réduit l'enum `room_type` aux neuf pièces et remplace toute autre valeur de `items`, `inventory` et `surfaces` par « Partout » (irréversible : lancer d'abord la requête de relevé en tête de fichier)
 - Nouveau `lib/rooms.ts` (`ROOMS`, `toRoom`), qui remplace `ROOMS` d'`InventoryManager.tsx`, `ROOM_TYPES` de `surfacesConstants.ts` et `ROOM_MAP` de `scripts/seed_items.mjs`

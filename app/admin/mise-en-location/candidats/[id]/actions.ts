@@ -1,7 +1,9 @@
 'use server'
 
+import { denyUnlessAdmin } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { runSqlAdmin } from '@/lib/adminData'
+import { sql, sqlUuid } from '@/lib/sqlSafe'
 import { moveCandidateFolderToTenants, generateBailAndUploadToDrive, triggerCandidateAcceptedWebhook, createGmailDraftCandidateAccepted, createGoogleContacts, uploadCandidateDocuments } from '@/lib/quittance'
 import { revalidatePath } from 'next/cache'
 
@@ -27,6 +29,8 @@ export async function updateApplicationStatusAction(
   candidateStatus: 'accepted' | 'rejected' | 'withdrawn',
   visitorId: string | null,
 ): Promise<{ ok: boolean; error?: string; warnings?: string[] }> {
+  const denied = await denyUnlessAdmin('updateApplicationStatusAction')
+  if (denied) return denied
   const warnings: string[] = []
   const errMsg = (e: unknown) => e instanceof Error ? e.message : 'erreur inconnue'
   try {
@@ -78,7 +82,7 @@ export async function updateApplicationStatusAction(
         g_birth_place: string | null
         g_address: string | null
       }
-      const rows = await runSqlAdmin<BailRow>(`
+      const rows = await runSqlAdmin<BailRow>(sql`
         SELECT
           c.id AS candidate_id,
           c.title, c.first_name, c.last_name, c.email, c.phone,
@@ -96,7 +100,7 @@ export async function updateApplicationStatusAction(
         JOIN apartments a ON a.id = ca.apartment_id
         JOIN buildings b ON b.id = a.building_id
         LEFT JOIN candidate_guarantors cg ON cg.candidate_id = c.id
-        WHERE ca.id = '${applicationId}'
+        WHERE ca.id = ${sqlUuid(applicationId)}
         LIMIT 1
       `)
       const row = rows[0]
@@ -247,6 +251,8 @@ export async function signLeaseAction(opts: {
   guarantorBirthPlace: string | null
   guarantorAddress: string | null
 }): Promise<SignLeaseResult> {
+  const denied = await denyUnlessAdmin('signLeaseAction')
+  if (denied) return denied
   const warnings: string[] = []
   try {
     const admin = createAdminClient()
@@ -405,6 +411,13 @@ function revalidateCandidatePage(applicationId: string) {
   revalidatePath('/admin/mise-en-location')
 }
 
+// Le type TypeScript ne contrôle rien à l'exécution : la colonne est vérifiée par chaque action.
+const PERSON_FIELDS: readonly string[] =
+  ['title', 'first_name', 'last_name', 'email', 'phone', 'birth_date', 'birth_place', 'address']
+const APPLICATION_FIELDS: readonly string[] = ['apartment_id', 'desired_signing_date', 'created_at']
+const VISITOR_FIELDS: readonly string[] =
+  ['visit_date', 'visit_time', 'studies_at', 'desired_duration_months', 'total_income', 'comments']
+
 export type CandidateEditableField =
   | 'title' | 'first_name' | 'last_name' | 'email' | 'phone' | 'birth_date' | 'birth_place' | 'address'
 
@@ -414,6 +427,9 @@ export async function updateCandidateFieldAction(
   value: string,
   applicationId: string,
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateCandidateFieldAction')
+  if (denied) return denied
+  if (!PERSON_FIELDS.includes(field)) return { ok: false, error: 'Champ non modifiable' }
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -436,6 +452,9 @@ export async function updateGuarantorFieldAction(
   value: string,
   applicationId: string,
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateGuarantorFieldAction')
+  if (denied) return denied
+  if (!PERSON_FIELDS.includes(field)) return { ok: false, error: 'Champ non modifiable' }
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -457,6 +476,9 @@ export async function updateApplicationFieldAction(
   field: ApplicationEditableField,
   value: string,
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateApplicationFieldAction')
+  if (denied) return denied
+  if (!APPLICATION_FIELDS.includes(field)) return { ok: false, error: 'Champ non modifiable' }
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -480,6 +502,9 @@ export async function updateVisitorFieldAction(
   value: string,
   applicationId: string,
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateVisitorFieldAction')
+  if (denied) return denied
+  if (!VISITOR_FIELDS.includes(field)) return { ok: false, error: 'Champ non modifiable' }
   try {
     const admin = createAdminClient()
     const { error } = await admin
@@ -503,6 +528,8 @@ export type DocumentOwner = 'candidate' | 'guarantor'
 export async function addCandidateDocumentAction(
   formData: FormData
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('addCandidateDocumentAction')
+  if (denied) return denied
   try {
     const applicationId = (formData.get('applicationId') as string | null)?.trim()
     const owner = formData.get('owner') as DocumentOwner | null

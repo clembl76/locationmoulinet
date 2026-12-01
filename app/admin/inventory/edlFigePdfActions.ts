@@ -1,5 +1,6 @@
 'use server'
 
+import { denyUnlessAdmin } from '@/lib/auth'
 import { getApartmentsWithActiveLease } from '@/lib/adminData'
 import { generateEdlFigePdf, type EdlType } from '@/lib/edlFigePdf'
 import { uploadEdlFigePdfToDrive, triggerEdlSignatureWebhook } from '@/lib/quittance'
@@ -16,6 +17,8 @@ export async function generateEdlFigePdfAction(
   apartmentId: string,
   edlType: EdlType
 ): Promise<GenerateEdlFigePdfResult> {
+  const denied = await denyUnlessAdmin('generateEdlFigePdfAction')
+  if (denied) return denied
   const apartments = await getApartmentsWithActiveLease().catch(() => [])
   const apt = apartments.find(a => a.apartment_id === apartmentId)
   if (!apt) return { ok: false, error: 'Appartement introuvable' }

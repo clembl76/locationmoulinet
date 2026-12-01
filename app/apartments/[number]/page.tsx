@@ -2,6 +2,8 @@ import { runSqlAdmin, APT_TEMPORARILY_UNAVAILABLE } from '@/lib/adminData'
 import ApartmentDetail, { ApartmentDetailData } from '@/components/ApartmentDetail'
 import { notFound } from 'next/navigation'
 import { publicFontClassName } from '@/lib/fonts'
+import { sql, sqlText } from '@/lib/sqlSafe'
+import { isApartmentNumber } from '@/lib/inputValidation'
 
 export default async function Page({
   params,
@@ -9,8 +11,10 @@ export default async function Page({
   params: Promise<{ number: string }>
 }) {
   const { number } = await params
+  // Segment d'URL public : on écarte d'emblée tout ce qui ne ressemble pas à un numéro d'appartement.
+  if (!isApartmentNumber(number)) notFound()
 
-  const rows = await runSqlAdmin<ApartmentDetailData>(`
+  const rows = await runSqlAdmin<ApartmentDetailData>(sql`
     SELECT
       a.id,
       a.number,
@@ -37,7 +41,7 @@ export default async function Page({
       ) AS leases
     FROM apartments a
     JOIN buildings b ON b.id = a.building_id
-    WHERE a.number = '${number}'
+    WHERE a.number = ${sqlText(number)}
     LIMIT 1
   `)
 

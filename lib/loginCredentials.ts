@@ -18,12 +18,15 @@ export function resolveLogin(email: string, password: string, env: LoginEnv): Se
     return { sub: 'muse', role: 'admin' }
   }
 
-  if (password === (env.ADMIN_PASSWORD ?? '')) {
+  // Un mot de passe non configuré désactive le compte : il ne doit pas accepter une saisie vide
+  const adminPassword = env.ADMIN_PASSWORD ?? ''
+  if (adminPassword && password === adminPassword) {
     return { sub: 'admin', role: 'admin' }
   }
 
   const viewerEmail = env.VIEWER_EMAIL ?? ''
-  if (email && email === viewerEmail && password === (env.VIEWER_PASSWORD ?? '')) {
+  const viewerPassword = env.VIEWER_PASSWORD ?? ''
+  if (email && viewerPassword && email === viewerEmail && password === viewerPassword) {
     return { sub: email, role: 'viewer' }
   }
 

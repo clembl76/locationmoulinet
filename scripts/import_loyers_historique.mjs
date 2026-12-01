@@ -43,8 +43,8 @@ for (const line of readFileSync(envPath, 'utf-8').split('\n')) {
   env[key] = val
 }
 
-// Lecture : clé anon + RPC run_sql ; écriture : clé service role (cf. BUSINESS_RULES.md §Accès base de données)
-const reader = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } })
+// Lecture via la RPC run_sql, réservée à la clé service role (migration 20261130_secure_run_sql.sql)
+const reader = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
 
 const { data: leaseRows, error: leaseError } = await reader.rpc('run_sql', {
   query: `

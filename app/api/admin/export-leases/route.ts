@@ -1,4 +1,6 @@
+import { denyApiUnlessAdmin } from '@/lib/auth'
 import { runSqlAdmin } from '@/lib/adminData'
+import { sql, sqlDate } from '@/lib/sqlSafe'
 import type { NextRequest } from 'next/server'
 
 type LeaseRow = {
@@ -14,12 +16,14 @@ type LeaseRow = {
 }
 
 export async function GET(req: NextRequest) {
+  const denied = await denyApiUnlessAdmin('GET /api/admin/export-leases')
+  if (denied) return denied
   const year = parseInt(req.nextUrl.searchParams.get('year') ?? String(new Date().getFullYear()))
   if (isNaN(year) || year < 2000 || year > 2100) {
     return new Response('Année invalide', { status: 400 })
   }
 
-  const rows = await runSqlAdmin<LeaseRow>(`
+  const rows = await runSqlAdmin<LeaseRow>(sql`
     SELECT
       a.number   AS apartment_number,
       t.last_name  AS tenant_last_name,
@@ -34,10 +38,10 @@ export async function GET(req: NextRequest) {
     JOIN apartments a ON a.id = l.apartment_id
     JOIN lease_tenants lt ON lt.lease_id = l.id
     JOIN tenants t ON t.id = lt.tenant_id
-    WHERE (l.signing_date IS NULL OR l.signing_date::date <= '${year}-12-31')
+    WHERE (l.signing_date IS NULL OR l.signing_date::date <= ${sqlDate(`${year}-12-31`)})
       AND (
         l.move_out_inspection_date IS NULL
-        OR l.move_out_inspection_date::date >= '${year}-01-01'
+        OR l.move_out_inspection_date::date >= ${sqlDate(`${year}-01-01`)}
       )
     ORDER BY a.number::integer, l.signing_date
   `)

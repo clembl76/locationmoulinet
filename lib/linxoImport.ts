@@ -2,6 +2,7 @@ import { google } from 'googleapis'
 import { createHash } from 'crypto'
 import { createAdminClient } from './supabaseAdmin'
 import { runSqlAdmin } from './adminData'
+import { sql } from './sqlSafe'
 
 const LINXO_FOLDER_ID = '1PRij2TBgU1I8e7jI5ubnS5Cd-T5-cJmQ'
 
@@ -290,7 +291,7 @@ export type LinxoTransaction = {
 }
 
 export async function getLinxoTransactions(): Promise<LinxoTransaction[]> {
-  return runSqlAdmin<LinxoTransaction>(`
+  return runSqlAdmin<LinxoTransaction>(sql`
     SELECT * FROM transactions_linxo
     ORDER BY date DESC, imported_at DESC
   `)

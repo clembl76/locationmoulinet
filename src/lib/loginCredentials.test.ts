@@ -61,3 +61,13 @@ describe('resolveLogin — échecs', () => {
     expect(resolveLogin('', 'nope', env)).toBeNull()
   })
 })
+
+describe('resolveLogin — mot de passe non configuré', () => {
+  it.each([undefined, ''])('refuse une saisie vide si ADMIN_PASSWORD vaut %j', ADMIN_PASSWORD => {
+    expect(resolveLogin('', '', { ...env, ADMIN_PASSWORD })).toBeNull()
+  })
+
+  it.each([undefined, ''])('refuse le viewer sans mot de passe si VIEWER_PASSWORD vaut %j', VIEWER_PASSWORD => {
+    expect(resolveLogin('viewer@test.fr', '', { ...env, VIEWER_PASSWORD })).toBeNull()
+  })
+})

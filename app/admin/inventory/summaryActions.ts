@@ -1,6 +1,8 @@
 'use server'
 
+import { requireAdmin } from '@/lib/auth'
 import { runSqlAdmin } from '@/lib/adminData'
+import { sql, sqlUuid } from '@/lib/sqlSafe'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import type { EdlInstallation } from '@/lib/adminData'
 
@@ -33,15 +35,17 @@ export type EdlFigeHeader = {
 }
 
 export async function getLeaseDatesAction(leaseId: string): Promise<LeaseDates> {
-  const rows = await runSqlAdmin<LeaseDates>(`
+  await requireAdmin('getLeaseDatesAction')
+  const rows = await runSqlAdmin<LeaseDates>(sql`
     SELECT move_in_inspection_date AS move_in_date, move_out_inspection_date AS move_out_date, deposit
-    FROM leases WHERE id = '${leaseId}'
+    FROM leases WHERE id = ${sqlUuid(leaseId)}
   `)
   return rows[0] ?? { move_in_date: null, move_out_date: null, deposit: null }
 }
 
 export async function getEdlFigeHeaderAction(leaseId: string): Promise<EdlFigeHeader | null> {
-  const rows = await runSqlAdmin<EdlFigeHeader>(`
+  await requireAdmin('getEdlFigeHeaderAction')
+  const rows = await runSqlAdmin<EdlFigeHeader>(sql`
     SELECT DISTINCT ON (l.id)
       b.address               AS building_address,
       b.short_name            AS building_short_name,
@@ -68,7 +72,7 @@ export async function getEdlFigeHeaderAction(leaseId: string): Promise<EdlFigeHe
     JOIN owners o          ON o.id = b.owner_id
     JOIN lease_tenants lt  ON lt.lease_id = l.id
     JOIN tenants t         ON t.id = lt.tenant_id
-    WHERE l.id = '${leaseId}'
+    WHERE l.id = ${sqlUuid(leaseId)}
     ORDER BY l.id, t.last_name
     LIMIT 1
   `)
@@ -80,6 +84,7 @@ export async function updateInstallationAction(
   hot_water: string | null,
   heating: string | null,
 ): Promise<void> {
+  await requireAdmin('updateInstallationAction')
   const admin = createAdminClient()
   await admin
     .from('apartment_installation')
@@ -94,6 +99,7 @@ export async function updateChargesTypeAction(
   charges_type: string,
   meter_readings: string | null,
 ): Promise<void> {
+  await requireAdmin('updateChargesTypeAction')
   const admin = createAdminClient()
   await admin
     .from('apartment_installation')
@@ -104,9 +110,10 @@ export async function updateChargesTypeAction(
 }
 
 export async function getInstallationAction(apartmentId: string): Promise<EdlInstallation | null> {
-  const rows = await runSqlAdmin<EdlInstallation>(`
+  await requireAdmin('getInstallationAction')
+  const rows = await runSqlAdmin<EdlInstallation>(sql`
     SELECT hot_water, heating, charges_type, meter_readings, deposit_notes, tenant_notes_exit FROM apartment_installation
-    WHERE apartment_id = '${apartmentId}' LIMIT 1
+    WHERE apartment_id = ${sqlUuid(apartmentId)} LIMIT 1
   `)
   return rows[0] ?? null
 }
@@ -115,6 +122,7 @@ export async function updateDepositNotesAction(
   apartmentId: string,
   deposit_notes: string | null,
 ): Promise<void> {
+  await requireAdmin('updateDepositNotesAction')
   const admin = createAdminClient()
   await admin
     .from('apartment_installation')
@@ -128,6 +136,7 @@ export async function updateTenantNotesExitAction(
   apartmentId: string,
   tenant_notes_exit: string | null,
 ): Promise<void> {
+  await requireAdmin('updateTenantNotesExitAction')
   const admin = createAdminClient()
   await admin
     .from('apartment_installation')

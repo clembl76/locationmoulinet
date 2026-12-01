@@ -21,7 +21,7 @@ vi.mock('@/lib/adminData', async (importOriginal) => {
 
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { runSqlAdmin, getTemporarilyUnavailableApartmentNumbers } from '@/lib/adminData'
-import { createVisitorAction } from '@/app/visiter/actions'
+import { createVisitorAction, getAvailableSlotsAction } from '@/app/visiter/actions'
 
 function makeAdminMock() {
   const single = vi.fn().mockResolvedValue({ data: { id: 'visitor-1' }, error: null })
@@ -116,5 +116,66 @@ describe('createVisitorAction — appartement temporairement indisponible', () =
 
     expect(result).toEqual({ ok: false, error: 'DB indisponible' })
     expect(visitorsInsert).not.toHaveBeenCalled()
+  })
+})
+
+describe('createVisitorAction — validation des entrées publiques', () => {
+  const HOSTILE = "x') OR TRUE --"
+
+  it.each<[string, Parameters<typeof baseData>[0], string]>([
+    ['identifiant d\'appartement', { apartment_ids: [HOSTILE] }, "La sélection d'appartements est invalide."],
+    ['liste mêlant un identifiant valide et un invalide', { apartment_ids: ['11111111-1111-1111-1111-111111111111', HOSTILE] }, "La sélection d'appartements est invalide."],
+    ['email avec saut de ligne', { email: 'a@b.fr\r\nBcc: x@y.fr' }, "L'adresse email est invalide."],
+    ['date', { visit_date: HOSTILE }, "La date ou l'heure de visite est invalide."],
+    ['heure', { visit_time: HOSTILE }, "La date ou l'heure de visite est invalide."],
+  ])('refuse un champ invalide (%s) sans requête ni écriture', async (_label, overrides, error) => {
+    const { visitorsInsert } = makeAdminMock()
+
+    const result = await createVisitorAction(baseData(overrides))
+
+    expect(result).toEqual({ ok: false, error })
+    expect(runSqlAdmin).not.toHaveBeenCalled()
+    expect(visitorsInsert).not.toHaveBeenCalled()
+  })
+
+  it('accepte un email entouré d\'espaces', async () => {
+    makeAdminMock()
+
+    expect((await createVisitorAction(baseData({ email: '  lea@example.com ' }))).ok).toBe(true)
+  })
+
+  it('enregistre la visite et journalise un échec de l\'agenda', async () => {
+    makeAdminMock()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(runSqlAdmin).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('boom'))
+
+    const result = await createVisitorAction(baseData())
+
+    expect(result).toEqual({ ok: true, visitorId: 'visitor-1' })
+    expect(log).toHaveBeenCalledWith('[createVisitorAction] agenda ou notification en échec (visiteur visitor-1)', expect.any(Error))
+    log.mockRestore()
+  })
+})
+
+describe('getAvailableSlotsAction — validation de la date', () => {
+  it.each(["2026-12-01' OR '1'='1", '2026-02-30', ''])('ne lance aucune requête pour %j', async date => {
+    expect(await getAvailableSlotsAction(date)).toEqual([])
+    expect(runSqlAdmin).not.toHaveBeenCalled()
+  })
+
+  it('interroge la base pour une date valide', async () => {
+    vi.mocked(runSqlAdmin).mockResolvedValueOnce([{ active: false, slot_duration_minutes: 30 }])
+
+    expect(await getAvailableSlotsAction('2026-12-01')).toEqual([])
+    expect(runSqlAdmin).toHaveBeenCalledTimes(1)
+  })
+
+  it('renvoie [] et journalise si la lecture échoue', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(runSqlAdmin).mockRejectedValueOnce(new Error('boom'))
+
+    expect(await getAvailableSlotsAction('2026-12-01')).toEqual([])
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
   })
 })

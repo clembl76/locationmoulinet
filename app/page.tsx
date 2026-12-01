@@ -2,6 +2,7 @@ import HomeClient from '@/components/HomeClient'
 import { Apartment } from '@/components/ApartmentCard'
 import { runSqlAdmin, EXCLUDE_BUREAU, APT_TEMPORARILY_UNAVAILABLE } from '@/lib/adminData'
 import { publicFontClassName } from '@/lib/fonts'
+import { sql } from '@/lib/sqlSafe'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +20,7 @@ export default async function Page() {
     building_short_name: string
     lease_id: string | null
     move_out_inspection_date: string | null
-  }>(`
+  }>(sql`
     SELECT
       a.id,
       a.number,

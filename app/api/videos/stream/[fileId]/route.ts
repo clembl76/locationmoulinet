@@ -1,11 +1,13 @@
 import { google } from 'googleapis'
 import type { NextRequest } from 'next/server'
+import { isDriveFileId } from '@/lib/inputValidation'
 
 export async function GET(
   req: NextRequest,
   ctx: RouteContext<'/api/videos/stream/[fileId]'>
 ) {
   const { fileId } = await ctx.params
+  if (!isDriveFileId(fileId)) return new Response('Not found', { status: 404 })
 
   const auth = new google.auth.OAuth2(
     process.env.GOOGLE_CLIENT_ID,

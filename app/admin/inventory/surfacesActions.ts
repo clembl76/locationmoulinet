@@ -1,7 +1,9 @@
 'use server'
 
+import { denyUnlessAdmin, requireAdmin } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { runSqlAdmin } from '@/lib/adminData'
+import { sql, sqlUuid } from '@/lib/sqlSafe'
 import { revalidatePath } from 'next/cache'
 
 export type SurfaceRow = {
@@ -15,17 +17,19 @@ export type SurfaceRow = {
 }
 
 export async function getAllDistinctSurfaceNamesAction(): Promise<string[]> {
-  const rows = await runSqlAdmin<{ name: string }>(`
+  await requireAdmin('getAllDistinctSurfaceNamesAction')
+  const rows = await runSqlAdmin<{ name: string }>(sql`
     SELECT DISTINCT surface::text AS name FROM surfaces ORDER BY 1
   `)
   return rows.map(r => r.name)
 }
 
 export async function getSurfacesForApartmentAction(apartmentId: string): Promise<SurfaceRow[]> {
-  return runSqlAdmin<SurfaceRow>(`
+  await requireAdmin('getSurfacesForApartmentAction')
+  return runSqlAdmin<SurfaceRow>(sql`
     SELECT id, surface::text, room::text, material::text, condition::text, notes, notes_exit
     FROM surfaces
-    WHERE apartment_id = '${apartmentId}'
+    WHERE apartment_id = ${sqlUuid(apartmentId)}
     ORDER BY COALESCE(room::text, ''), surface::text
   `)
 }
@@ -34,6 +38,8 @@ export async function updateSurfaceNotesExitAction(
   surfaceId: string,
   notes_exit: string | null,
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateSurfaceNotesExitAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin.from('surfaces').update({ notes_exit: notes_exit || null }).eq('id', surfaceId)
@@ -52,6 +58,8 @@ export async function addSurfaceAction(
   condition: string | null,
   notes: string | null,
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('addSurfaceAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin.from('surfaces').insert({
@@ -77,6 +85,8 @@ export async function updateSurfaceAction(
   condition: string | null,
   notes: string | null,
 ): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateSurfaceAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin.from('surfaces').update({
@@ -94,6 +104,8 @@ export async function updateSurfaceAction(
 }
 
 export async function deleteSurfaceAction(surfaceId: string): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('deleteSurfaceAction')
+  if (denied) return denied
   try {
     const admin = createAdminClient()
     const { error } = await admin.from('surfaces').delete().eq('id', surfaceId)
