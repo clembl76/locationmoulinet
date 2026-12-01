@@ -1,7 +1,9 @@
 'use server'
 
+import { denyUnlessAdmin } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { runSqlAdmin } from '@/lib/adminData'
+import { sql, sqlText } from '@/lib/sqlSafe'
 import { sendTenantListEmail } from '@/lib/quittance'
 import { redirect } from 'next/navigation'
 
@@ -46,11 +48,13 @@ export async function createBailAction(
   guarantorInput: GuarantorInput | null,
   leaseInput: LeaseInput,
 ): Promise<{ error: string } | never> {
+  const denied = await denyUnlessAdmin('createBailAction')
+  if (denied) return { error: denied.error }
   const admin = createAdminClient()
 
   // Get apartment id
   const rows = await runSqlAdmin<{ id: string }>(
-    `SELECT id FROM apartments WHERE number = '${aptNumber.replace(/'/g, "''")}'`
+    sql`SELECT id FROM apartments WHERE number = ${sqlText(aptNumber)}`
   )
   if (!rows.length) return { error: `Appartement ${aptNumber} introuvable` }
   const apartmentId = rows[0].id

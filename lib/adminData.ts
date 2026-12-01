@@ -1,24 +1,17 @@
-import { createClient } from '@supabase/supabase-js'
 import { createAdminClient } from './supabaseAdmin'
+import { sql, sqlDate, sqlInt, sqlText, sqlUuid, sqlUuidList, isUuid, type Sql } from './sqlSafe'
 
-// Uses anon key + run_sql RPC (same approach as the Python agent)
-function db() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { auth: { persistSession: false } }
-  )
-}
-
-async function runSql<T = Record<string, unknown>>(sql: string): Promise<T[]> {
-  const { data, error } = await db().rpc('run_sql', { query: sql })
+// run_sql exécute le texte reçu : seule la clé service role doit pouvoir l'appeler (cf. migration
+// 20261130_secure_run_sql.sql). Les requêtes se construisent avec le gabarit `sql` (lib/sqlSafe.ts).
+async function runSql<T = Record<string, unknown>>(query: Sql): Promise<T[]> {
+  const { data, error } = await createAdminClient().rpc('run_sql', { query })
   if (error) throw new Error(error.message)
   return (data as T[]) ?? []
 }
 
 // Exported for use in other server-only modules (e.g. quittance.ts)
-export async function runSqlAdmin<T = Record<string, unknown>>(sql: string): Promise<T[]> {
-  return runSql<T>(sql)
+export async function runSqlAdmin<T = Record<string, unknown>>(query: Sql): Promise<T[]> {
+  return runSql<T>(query)
 }
 
 // Type d'appartement à exclure des listings (locaux professionnels, pas des logements).
@@ -26,12 +19,12 @@ export const APARTMENT_TYPE_BUREAU = 'BUREAU'
 
 // Fragment SQL réutilisé partout où les locaux de type BUREAU doivent être
 // exclus des listings d'appartements. Suppose un alias `a` sur `apartments`.
-export const EXCLUDE_BUREAU = `a.type::text != '${APARTMENT_TYPE_BUREAU}'`
+export const EXCLUDE_BUREAU = sql`a.type::text != ${sqlText(APARTMENT_TYPE_BUREAU)}`
 
 // Fragment SQL : TRUE si l'appartement (alias `a`) est désactivé temporairement depuis la
 // fiche admin. Lu via to_jsonb pour rester valide avant l'exécution de la migration
 // 20261110 (colonne absente → FALSE), comme RENT_NOT_WRITTEN_OFF.
-export const APT_TEMPORARILY_UNAVAILABLE = `COALESCE((to_jsonb(a)->>'temporarily_unavailable')::boolean, FALSE)`
+export const APT_TEMPORARILY_UNAVAILABLE = sql`COALESCE((to_jsonb(a)->>'temporarily_unavailable')::boolean, FALSE)`
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -105,7 +98,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     paid_this_month: boolean
     amount_expected: number | null
     amount_received: number | null
-  }>(`
+  }>(sql`
     SELECT * FROM (
       SELECT DISTINCT ON (a.id)
         a.number,
@@ -121,7 +114,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
         AND (l.move_out_inspection_date IS NULL OR l.move_out_inspection_date >= CURRENT_DATE)
       LEFT JOIN lease_tenants lt ON lt.lease_id = l.id
       LEFT JOIN tenants t ON t.id = lt.tenant_id
-      LEFT JOIN rents r ON r.lease_id = l.id AND r.year = ${year} AND r.month = ${month}
+      LEFT JOIN rents r ON r.lease_id = l.id AND r.year = ${sqlInt(year)} AND r.month = ${sqlInt(month)}
       WHERE (a.valid_to IS NULL OR a.valid_to >= CURRENT_DATE)
         AND ${EXCLUDE_BUREAU}
       ORDER BY a.id
@@ -174,7 +167,7 @@ export async function getAdminApartments(): Promise<AdminApartment[]> {
   const year = now.getFullYear()
   const month = now.getMonth() + 1
 
-  return runSql<AdminApartment>(`
+  return runSql<AdminApartment>(sql`
     SELECT * FROM (
       SELECT DISTINCT ON (a.id)
         a.id,
@@ -194,11 +187,11 @@ export async function getAdminApartments(): Promise<AdminApartment[]> {
         l.move_out_inspection_date AS move_out_date,
         EXISTS (
           SELECT 1 FROM rents r
-          WHERE r.lease_id = l.id AND r.year = ${year} AND r.month = ${month}
+          WHERE r.lease_id = l.id AND r.year = ${sqlInt(year)} AND r.month = ${sqlInt(month)}
         ) AS has_rent_this_month,
         EXISTS (
           SELECT 1 FROM rents r
-          WHERE r.lease_id = l.id AND r.year = ${year} AND r.month = ${month}
+          WHERE r.lease_id = l.id AND r.year = ${sqlInt(year)} AND r.month = ${sqlInt(month)}
             AND r.amount_received IS NOT NULL
         ) AS paid_this_month
       FROM apartments a
@@ -249,12 +242,12 @@ export async function getAdminApartmentDetail(number: string, leaseId?: string):
   const month = now.getMonth() + 1
 
   // Bail spécifique demandé (ex. fiche d'un bail futur) sinon bail réellement en cours aujourd'hui
-  const leaseFilter = leaseId && /^[0-9a-f-]{36}$/i.test(leaseId)
-    ? `l.id = '${leaseId}'`
-    : `l.signing_date <= CURRENT_DATE
+  const leaseFilter = isUuid(leaseId)
+    ? sql`l.id = ${sqlUuid(leaseId)}`
+    : sql`l.signing_date <= CURRENT_DATE
        AND (l.move_out_inspection_date IS NULL OR l.move_out_inspection_date >= CURRENT_DATE)`
 
-  const rows = await runSql<AdminApartmentDetail>(`
+  const rows = await runSql<AdminApartmentDetail>(sql`
     SELECT DISTINCT ON (a.id)
       a.id,
       a.number,
@@ -288,7 +281,7 @@ export async function getAdminApartmentDetail(number: string, leaseId?: string):
       l.move_out_inspection_date AS move_out_date,
       EXISTS (
         SELECT 1 FROM rents r
-        WHERE r.lease_id = l.id AND r.year = ${year} AND r.month = ${month}
+        WHERE r.lease_id = l.id AND r.year = ${sqlInt(year)} AND r.month = ${sqlInt(month)}
           AND r.amount_received IS NOT NULL
       ) AS paid_this_month
     FROM apartments a
@@ -297,7 +290,7 @@ export async function getAdminApartmentDetail(number: string, leaseId?: string):
       AND ${leaseFilter}
     LEFT JOIN lease_tenants lt ON lt.lease_id = l.id
     LEFT JOIN tenants t ON t.id = lt.tenant_id
-    WHERE a.number = '${number}'
+    WHERE a.number = ${sqlText(number)}
     ORDER BY a.id, l.signing_date DESC
     LIMIT 1
   `)
@@ -316,7 +309,7 @@ export async function getAdminApartmentDetail(number: string, leaseId?: string):
     lease_move_in_date_confirmed: boolean
   }
   const closingFields = base.lease_id
-    ? await runSql<ClosingFields>(`
+    ? await runSql<ClosingFields>(sql`
         SELECT
           COALESCE(status, 'active') AS lease_status,
           COALESCE(edl_signed, FALSE) AS lease_edl_signed,
@@ -324,14 +317,14 @@ export async function getAdminApartmentDetail(number: string, leaseId?: string):
           (edl_sent_at IS NOT NULL) AS lease_edl_sent,
           (listing_published_at IS NOT NULL) AS lease_listing_published,
           (move_in_date_confirmed_at IS NOT NULL) AS lease_move_in_date_confirmed
-        FROM leases WHERE id = '${base.lease_id}' LIMIT 1
+        FROM leases WHERE id = ${sqlUuid(base.lease_id)} LIMIT 1
       `).catch(() => [] as ClosingFields[])
     : []
 
   // apartments.temporarily_unavailable — ajoutée par migration 20261110 (lue via to_jsonb : FALSE si absente)
-  const unavailableRows = await runSql<{ temporarily_unavailable: boolean }>(`
+  const unavailableRows = await runSql<{ temporarily_unavailable: boolean }>(sql`
     SELECT ${APT_TEMPORARILY_UNAVAILABLE} AS temporarily_unavailable
-    FROM apartments a WHERE a.id = '${base.id}' LIMIT 1
+    FROM apartments a WHERE a.id = ${sqlUuid(base.id)} LIMIT 1
   `).catch(e => {
     console.warn(`[getAdminApartmentDetail] lecture temporarily_unavailable impossible (apt ${base.number})`, e)
     return [] as { temporarily_unavailable: boolean }[]
@@ -364,7 +357,7 @@ export type ClosingLease = {
 }
 
 export async function getClosingLeases(): Promise<ClosingLease[]> {
-  return runSql<ClosingLease>(`
+  return runSql<ClosingLease>(sql`
     SELECT
       l.id AS lease_id,
       a.number AS apartment_number,
@@ -397,7 +390,7 @@ export type ArchivedLease = {
 }
 
 export async function getArchivedLeases(): Promise<ArchivedLease[]> {
-  return runSql<ArchivedLease>(`
+  return runSql<ArchivedLease>(sql`
     SELECT
       l.id AS lease_id,
       a.number AS apartment_number,
@@ -426,7 +419,7 @@ export type FutureLease = {
 }
 
 export async function getFutureLeases(): Promise<FutureLease[]> {
-  return runSql<FutureLease>(`
+  return runSql<FutureLease>(sql`
     SELECT
       l.id AS lease_id,
       a.number AS apartment_number,
@@ -453,14 +446,14 @@ export async function getApartmentTransactions(
   // Si pas de locataire courant, aucune transaction à afficher
   if (!tenantLastName) return []
 
-  return runSql<AdminTransaction>(`
+  return runSql<AdminTransaction>(sql`
     SELECT tx.id, tx.date, tx.amount, tx.direction, tx.type, tx.payment_method, tx.description, tx.reference
     FROM transactions tx
-    WHERE tx.apartment_num = '${number}'
-      AND tx.supplier ILIKE '%${tenantLastName.replace(/'/g, "''")}%'
+    WHERE tx.apartment_num = ${sqlText(number)}
+      AND tx.supplier ILIKE ${sqlText(`%${tenantLastName}%`)}
       AND tx.type::text ILIKE ANY(ARRAY['%loyer%', '%caution%'])
     ORDER BY tx.date DESC
-    LIMIT ${limitCount}
+    LIMIT ${sqlInt(limitCount)}
   `)
 }
 
@@ -480,20 +473,20 @@ export async function getLinxoTransactionsForApartment(
   toDate?: string | null
 ): Promise<ApartmentLinxoTransaction[]> {
   if (leaseId) {
-    return runSql<ApartmentLinxoTransaction>(`
+    return runSql<ApartmentLinxoTransaction>(sql`
       SELECT id, date, montant, description
       FROM transactions_linxo
-      WHERE lease_id = '${leaseId}'
+      WHERE lease_id = ${sqlUuid(leaseId)}
       ORDER BY date DESC
       LIMIT 50
     `)
   }
-  return runSql<ApartmentLinxoTransaction>(`
+  return runSql<ApartmentLinxoTransaction>(sql`
     SELECT id, date, montant, description
     FROM transactions_linxo
-    WHERE apartment_num = '${aptNumber}'
-      ${fromDate ? `AND date >= '${fromDate}'` : ''}
-      ${toDate ? `AND date <= '${toDate}'` : ''}
+    WHERE apartment_num = ${sqlText(aptNumber)}
+      ${fromDate ? sql`AND date >= ${sqlText(fromDate)}` : sql``}
+      ${toDate ? sql`AND date <= ${sqlText(toDate)}` : sql``}
     ORDER BY date DESC
     LIMIT 50
   `)
@@ -524,13 +517,13 @@ export async function getUnpaidRentsForLease(
   beforeYear: number,
   beforeMonth: number
 ): Promise<RentRecord[]> {
-  return runSql<RentRecord>(`
+  return runSql<RentRecord>(sql`
     SELECT id, lease_id, year, month, amount_expected, is_prorata, prorata_days, days_in_month,
            amount_received, received_at::text AS received_at, notes, written_off_at::text AS written_off_at
     FROM rents
-    WHERE lease_id = '${leaseId}'
+    WHERE lease_id = ${sqlUuid(leaseId)}
       AND amount_received IS NULL
-      AND (year * 12 + month) < (${beforeYear} * 12 + ${beforeMonth})
+      AND (year * 12 + month) < (${sqlInt(beforeYear)} * 12 + ${sqlInt(beforeMonth)})
     ORDER BY year DESC, month DESC
   `)
 }
@@ -540,11 +533,11 @@ export async function getRentForMonth(
   year: number,
   month: number
 ): Promise<RentRecord | null> {
-  const rows = await runSql<RentRecord>(`
+  const rows = await runSql<RentRecord>(sql`
     SELECT id, lease_id, year, month, amount_expected, is_prorata, prorata_days, days_in_month,
            amount_received, received_at, notes, written_off_at::text AS written_off_at
     FROM rents
-    WHERE lease_id = '${leaseId}' AND year = ${year} AND month = ${month}
+    WHERE lease_id = ${sqlUuid(leaseId)} AND year = ${sqlInt(year)} AND month = ${sqlInt(month)}
     LIMIT 1
   `)
   return rows[0] ?? null
@@ -559,7 +552,7 @@ export type ApartmentWithLease = {
 }
 
 export async function getApartmentsWithActiveLease(): Promise<ApartmentWithLease[]> {
-  return runSql<ApartmentWithLease>(`
+  return runSql<ApartmentWithLease>(sql`
     SELECT lease_id, apartment_id, apartment_number, tenant_name, tenant_last_name
     FROM (
       SELECT DISTINCT ON (a.id)
@@ -590,7 +583,7 @@ export type ApartmentForInventory = {
 }
 
 export async function getAllApartmentsForInventory(): Promise<ApartmentForInventory[]> {
-  return runSql<ApartmentForInventory>(`
+  return runSql<ApartmentForInventory>(sql`
     SELECT lease_id, apartment_id, apartment_number, tenant_name
     FROM (
       SELECT DISTINCT ON (a.id)
@@ -619,11 +612,11 @@ export async function getRentsForLeaseYear(
   leaseId: string,
   year: number
 ): Promise<RentRecord[]> {
-  return runSql<RentRecord>(`
+  return runSql<RentRecord>(sql`
     SELECT id, lease_id, year, month, amount_expected, is_prorata, prorata_days,
            days_in_month, amount_received, received_at, notes, written_off_at::text AS written_off_at
     FROM rents
-    WHERE lease_id = '${leaseId}' AND year = ${year}
+    WHERE lease_id = ${sqlUuid(leaseId)} AND year = ${sqlInt(year)}
     ORDER BY month
   `)
 }
@@ -645,7 +638,7 @@ export async function generateMonthlyRents(
     rent_including_charges: number
     signing_date: string | null
     move_out_date: string | null
-  }>(`
+  }>(sql`
     SELECT
       l.id AS lease_id,
       l.rent_including_charges,
@@ -654,8 +647,8 @@ export async function generateMonthlyRents(
     FROM leases l
     JOIN apartments a ON a.id = l.apartment_id
     WHERE ${EXCLUDE_BUREAU}
-      AND l.signing_date <= '${lastDayStr}'::date
-      AND (l.move_out_inspection_date IS NULL OR l.move_out_inspection_date >= '${firstDayStr}'::date)
+      AND l.signing_date <= ${sqlDate(lastDayStr)}::date
+      AND (l.move_out_inspection_date IS NULL OR l.move_out_inspection_date >= ${sqlDate(firstDayStr)}::date)
   `)
 
   const records = leases.map(l => {
@@ -721,11 +714,11 @@ export type AdminGuarantor = {
 
 export async function getGuarantorForLease(leaseId: string): Promise<AdminGuarantor | null> {
   // guarantors.tenant_id → tenants, pas de lease_id direct → passer par lease_tenants
-  const rows = await runSql<AdminGuarantor>(`
+  const rows = await runSql<AdminGuarantor>(sql`
     SELECT g.id, g.title, g.first_name, g.last_name, g.email, g.phone
     FROM guarantors g
     JOIN lease_tenants lt ON lt.tenant_id = g.tenant_id
-    WHERE lt.lease_id = '${leaseId}'
+    WHERE lt.lease_id = ${sqlUuid(leaseId)}
     LIMIT 1
   `)
   return rows[0] ?? null
@@ -768,7 +761,7 @@ export type AvailableApartment = {
 }
 
 export async function getAvailableApartments(): Promise<AvailableApartment[]> {
-  return runSql<AvailableApartment>(`
+  return runSql<AvailableApartment>(sql`
     SELECT * FROM (
       SELECT
         a.id, a.number, a.type, a.surface_area, a.floor_label,
@@ -814,12 +807,12 @@ export async function getAvailableApartments(): Promise<AvailableApartment[]> {
 // fiche admin (apartments.temporarily_unavailable). Utilisé par les server actions de
 // visite et de candidature pour refuser côté serveur, pas seulement dans l'UI.
 export async function getTemporarilyUnavailableApartmentNumbers(apartmentIds: string[]): Promise<string[]> {
-  const ids = apartmentIds.filter(id => /^[0-9a-f-]{36}$/i.test(id))
+  const ids = apartmentIds.filter(isUuid)
   if (ids.length === 0) return []
-  const rows = await runSql<{ number: string }>(`
+  const rows = await runSql<{ number: string }>(sql`
     SELECT a.number
     FROM apartments a
-    WHERE a.id IN (${ids.map(id => `'${id}'`).join(',')})
+    WHERE a.id IN (${sqlUuidList(ids)})
       AND ${APT_TEMPORARILY_UNAVAILABLE}
     ORDER BY a.number::integer
   `)
@@ -860,7 +853,7 @@ export type AdminVisitor = {
 }
 
 export async function getAdminVisitors(): Promise<AdminVisitor[]> {
-  return runSql<AdminVisitor>(`
+  return runSql<AdminVisitor>(sql`
     SELECT
       v.id, v.last_name, v.first_name, v.email, v.phone,
       v.visit_date::text, v.visit_time::text,
@@ -975,7 +968,7 @@ export type CandidateDocument = {
 }
 
 export async function getLettingKpis(): Promise<LettingKpis> {
-  const rows = await runSql<LettingKpis>(`
+  const rows = await runSql<LettingKpis>(sql`
     SELECT
       (SELECT COUNT(*) FROM visitors WHERE status::text = 'pending')::text AS pending_visits,
       (SELECT COUNT(*) FROM visitors)::text AS total_visits,
@@ -986,7 +979,7 @@ export async function getLettingKpis(): Promise<LettingKpis> {
 }
 
 export async function getLettingApartments(): Promise<LettingApartment[]> {
-  return runSql<LettingApartment>(`
+  return runSql<LettingApartment>(sql`
     SELECT
       sub.id, sub.number, sub.floor_label,
       sub.rent_including_charges,
@@ -1030,7 +1023,7 @@ export async function getLettingApartments(): Promise<LettingApartment[]> {
 }
 
 export async function getRecentCandidates(): Promise<LettingCandidate[]> {
-  return runSql<LettingCandidate>(`
+  return runSql<LettingCandidate>(sql`
     SELECT
       c.id, c.first_name, c.last_name, c.email, c.phone,
       ca.id AS application_id, ca.status::text AS status,
@@ -1047,7 +1040,7 @@ export async function getRecentCandidates(): Promise<LettingCandidate[]> {
 }
 
 export async function getRecentVisits(): Promise<LettingVisit[]> {
-  return runSql<LettingVisit>(`
+  return runSql<LettingVisit>(sql`
     SELECT
       v.id, v.last_name, v.first_name, v.email, v.phone,
       v.visit_date::text, v.visit_time::text,
@@ -1065,7 +1058,8 @@ export async function getRecentVisits(): Promise<LettingVisit[]> {
 }
 
 export async function getCandidateDetail(applicationId: string): Promise<CandidateDetail | null> {
-  const rows = await runSql<CandidateDetail>(`
+  if (!isUuid(applicationId)) return null
+  const rows = await runSql<CandidateDetail>(sql`
     SELECT
       c.id AS candidate_id,
       c.title, c.first_name, c.last_name, c.email, c.phone,
@@ -1086,18 +1080,18 @@ export async function getCandidateDetail(applicationId: string): Promise<Candida
     JOIN candidate_applications ca ON ca.candidate_id = c.id
     JOIN apartments a ON a.id = ca.apartment_id
     LEFT JOIN visitors v ON v.id = ca.visitor_id
-    WHERE ca.id = '${applicationId}'
+    WHERE ca.id = ${sqlUuid(applicationId)}
     LIMIT 1
   `)
   return rows[0] ?? null
 }
 
 export async function getCandidateGuarantor(candidateId: string): Promise<CandidateGuarantor | null> {
-  const rows = await runSql<CandidateGuarantor>(`
+  const rows = await runSql<CandidateGuarantor>(sql`
     SELECT id, title, first_name, last_name, email, phone,
            birth_date::text, birth_place, address
     FROM candidate_guarantors
-    WHERE candidate_id = '${candidateId}'
+    WHERE candidate_id = ${sqlUuid(candidateId)}
     LIMIT 1
   `)
   return rows[0] ?? null
@@ -1114,7 +1108,7 @@ export type CandidateApartmentOption = {
 // disponibles pour le site vitrine). Nommée distinctement de ApartmentOption/getApartmentOptions
 // (existants plus bas, utilisés par /visiter avec un shape différent : { number } seul).
 export async function getCandidateApartmentOptions(): Promise<CandidateApartmentOption[]> {
-  return runSql<CandidateApartmentOption>(`
+  return runSql<CandidateApartmentOption>(sql`
     SELECT a.id, a.number, b.short_name AS building_short_name
     FROM apartments a
     JOIN buildings b ON b.id = a.building_id
@@ -1125,10 +1119,11 @@ export async function getCandidateApartmentOptions(): Promise<CandidateApartment
 }
 
 export async function getCandidateDocuments(applicationId: string): Promise<CandidateDocument[]> {
-  return runSql<CandidateDocument>(`
+  if (!isUuid(applicationId)) return []
+  return runSql<CandidateDocument>(sql`
     SELECT owner, file_name, drive_url
     FROM candidate_documents
-    WHERE application_id = '${applicationId}'
+    WHERE application_id = ${sqlUuid(applicationId)}
     ORDER BY owner, file_name
   `)
 }
@@ -1163,7 +1158,7 @@ export type VisitAvailabilityException = {
 
 export async function getVisitSettings(): Promise<VisitSettings> {
   try {
-    const rows = await runSql<VisitSettings>(`
+    const rows = await runSql<VisitSettings>(sql`
       SELECT id, active, applications_active, slot_duration_minutes,
              contact_name, contact_phone, contact_email, contact_website
       FROM visit_settings LIMIT 1
@@ -1176,7 +1171,7 @@ export async function getVisitSettings(): Promise<VisitSettings> {
 
 export async function getVisitAvailabilityRules(): Promise<VisitAvailabilityRule[]> {
   try {
-    return await runSql<VisitAvailabilityRule>(`
+    return await runSql<VisitAvailabilityRule>(sql`
       SELECT id, day_of_week, start_time::text AS start_time, end_time::text AS end_time
       FROM visit_availability_rules
       ORDER BY day_of_week, start_time
@@ -1188,7 +1183,7 @@ export async function getVisitAvailabilityRules(): Promise<VisitAvailabilityRule
 
 export async function getVisitAvailabilityExceptions(): Promise<VisitAvailabilityException[]> {
   try {
-    return await runSql<VisitAvailabilityException>(`
+    return await runSql<VisitAvailabilityException>(sql`
       SELECT id, date::date::text AS date, label,
              start_time::text AS start_time, end_time::text AS end_time
       FROM visit_availability_exceptions
@@ -1210,7 +1205,7 @@ export type CalendarLease = {
 }
 
 export async function getCalendarLeases(year: number): Promise<CalendarLease[]> {
-  return runSql<CalendarLease>(`
+  return runSql<CalendarLease>(sql`
     SELECT
       a.number AS apartment_number,
       t.last_name AS tenant_last_name,
@@ -1219,10 +1214,10 @@ export async function getCalendarLeases(year: number): Promise<CalendarLease[]> 
       l.move_out_inspection_date::date::text AS move_out_date
     FROM apartments a
     LEFT JOIN leases l ON l.apartment_id = a.id
-      AND (l.signing_date IS NULL OR l.signing_date::date <= '${year}-12-31')
+      AND (l.signing_date IS NULL OR l.signing_date::date <= ${sqlDate(`${year}-12-31`)})
       AND (
         l.move_out_inspection_date IS NULL
-        OR l.move_out_inspection_date::date >= '${year}-01-01'
+        OR l.move_out_inspection_date::date >= ${sqlDate(`${year}-01-01`)}
       )
     LEFT JOIN lease_tenants lt ON lt.lease_id = l.id
     LEFT JOIN tenants t ON t.id = lt.tenant_id
@@ -1238,7 +1233,7 @@ export type TenantOption = { id: string; name: string; apartment_num: string; is
 export type ApartmentOption = { number: string }
 
 export async function getTenantOptions(): Promise<TenantOption[]> {
-  return runSql<TenantOption>(`
+  return runSql<TenantOption>(sql`
     SELECT id, name, apartment_num, is_current
     FROM (
       SELECT
@@ -1263,7 +1258,7 @@ export async function getTenantOptions(): Promise<TenantOption[]> {
 }
 
 export async function getApartmentOptions(): Promise<ApartmentOption[]> {
-  return runSql<ApartmentOption>(`
+  return runSql<ApartmentOption>(sql`
     SELECT number FROM apartments a
     WHERE (a.valid_to IS NULL OR a.valid_to >= CURRENT_DATE)
       AND (a.type IS NULL OR ${EXCLUDE_BUREAU})
@@ -1282,7 +1277,7 @@ export type CaMonthRow = {
 
 // Revenus de location courte durée (Airbnb, Le Bon Coin — table short_term_revenues, migration
 // 20261009) : pas de bail ni de charges, le montant compte tel quel en CC comme en HC.
-export const SHORT_TERM_CA_SELECT = (year: number) => `
+export const SHORT_TERM_CA_SELECT = (year: number) => sql`
       SELECT
         s.month,
         b.short_name AS building,
@@ -1291,17 +1286,17 @@ export const SHORT_TERM_CA_SELECT = (year: number) => `
       FROM short_term_revenues s
       JOIN apartments a ON a.id = s.apartment_id
       JOIN buildings b ON b.id = a.building_id
-      WHERE s.year = ${year}`
+      WHERE s.year = ${sqlInt(year)}`
 
 // Un appartement qui a un revenu de courte durée sur le mois est occupé ce mois-là, même sans bail.
 // `apt` et `month` sont des expressions SQL (id de l'appartement, numéro du mois).
-export const SHORT_TERM_OCCUPIED = (apt: string, year: number, month: string) => `EXISTS (
+export const SHORT_TERM_OCCUPIED = (apt: Sql, year: number, month: Sql) => sql`EXISTS (
           SELECT 1 FROM short_term_revenues s
-          WHERE s.apartment_id = ${apt} AND s.year = ${year} AND s.month = ${month}
+          WHERE s.apartment_id = ${apt} AND s.year = ${sqlInt(year)} AND s.month = ${month}
         )`
 
 export async function getCaByMonth(year: number): Promise<CaMonthRow[]> {
-  return runSql<CaMonthRow>(`
+  return runSql<CaMonthRow>(sql`
     SELECT
       x.month,
       x.building,
@@ -1317,7 +1312,7 @@ export async function getCaByMonth(year: number): Promise<CaMonthRow[]> {
       JOIN leases l ON l.id = r.lease_id
       JOIN apartments a ON a.id = l.apartment_id
       JOIN buildings b ON b.id = a.building_id
-      WHERE r.year = ${year}
+      WHERE r.year = ${sqlInt(year)}
         AND r.amount_received IS NOT NULL
       UNION ALL
       ${SHORT_TERM_CA_SELECT(year)}
@@ -1337,9 +1332,9 @@ export type OccupationMonthRow = {
 }
 
 export async function getOccupationRateByBuildingMonth(year: number, month: number): Promise<OccupationMonthRow[]> {
-  return runSql<OccupationMonthRow>(`
+  return runSql<OccupationMonthRow>(sql`
     WITH months AS (
-      SELECT generate_series(1, ${month}) AS m
+      SELECT generate_series(1, ${sqlInt(month)}) AS m
     ),
     apt_buildings AS (
       SELECT a.id, b.short_name AS building
@@ -1355,11 +1350,11 @@ export async function getOccupationRateByBuildingMonth(year: number, month: numb
         WHERE EXISTS (
           SELECT 1 FROM leases l
           WHERE l.apartment_id = ab.id
-            AND l.move_in_inspection_date <= make_date(${year}::int, m.m::int, 28)
+            AND l.move_in_inspection_date <= make_date(${sqlInt(year)}::int, m.m::int, 28)
             AND (l.move_out_inspection_date IS NULL
-                 OR l.move_out_inspection_date >= make_date(${year}::int, m.m::int, 1))
+                 OR l.move_out_inspection_date >= make_date(${sqlInt(year)}::int, m.m::int, 1))
         )
-        OR ${SHORT_TERM_OCCUPIED('ab.id', year, 'm.m')}
+        OR ${SHORT_TERM_OCCUPIED(sql`ab.id`, year, sql`m.m`)}
       )::float AS occupied,
       COUNT(*)::float AS total
     FROM months m
@@ -1378,7 +1373,7 @@ export type LeaseDurationRow = {
 }
 
 export async function getLeaseDurationsByBuilding(): Promise<LeaseDurationRow[]> {
-  return runSql<LeaseDurationRow>(`
+  return runSql<LeaseDurationRow>(sql`
     SELECT
       b.short_name AS building,
       l.move_in_inspection_date::date::text AS move_in_date,
@@ -1391,10 +1386,10 @@ export async function getLeaseDurationsByBuilding(): Promise<LeaseDurationRow[]>
 }
 
 export async function checkCautionTransaction(aptNumber: string): Promise<boolean> {
-  const rows = await runSql<{ count: string }>(`
+  const rows = await runSql<{ count: string }>(sql`
     SELECT COUNT(*) AS count
     FROM transactions
-    WHERE apartment_num = '${aptNumber}'
+    WHERE apartment_num = ${sqlText(aptNumber)}
       AND type::text ILIKE '%caution%'
       AND direction::text = 'CREDIT'
   `)
@@ -1415,16 +1410,16 @@ export type AdminAction = {
   linkUrl: string
 }
 
-const ACTIVE_LEASE = `(l.move_out_inspection_date IS NULL OR l.move_out_inspection_date >= CURRENT_DATE)`
+const ACTIVE_LEASE = sql`(l.move_out_inspection_date IS NULL OR l.move_out_inspection_date >= CURRENT_DATE)`
 
 // Date de création pour attestation/caution/EDL : date de passage de la candidature
 // au statut 'signed'. Fallback sur signing_date pour les baux créés avant l'ajout
 // de candidate_application_id (pas de lien vers une candidature).
-const SIGNED_AT_JOIN = `LEFT JOIN candidate_applications ca ON ca.id = l.candidate_application_id`
-const SIGNED_AT_CREATED = `COALESCE(ca.signed_at::text, l.signing_date::text)`
+const SIGNED_AT_JOIN = sql`LEFT JOIN candidate_applications ca ON ca.id = l.candidate_application_id`
+const SIGNED_AT_CREATED = sql`COALESCE(ca.signed_at::text, l.signing_date::text)`
 
 async function getInsuranceMissingActions(): Promise<AdminAction[]> {
-  return runSql<AdminAction>(`
+  return runSql<AdminAction>(sql`
     SELECT
       a.number AS "apartmentNumber",
       (t.first_name || ' ' || t.last_name) AS "tenantName",
@@ -1444,7 +1439,7 @@ async function getInsuranceMissingActions(): Promise<AdminAction[]> {
 }
 
 async function getDepositMissingActions(): Promise<AdminAction[]> {
-  return runSql<AdminAction>(`
+  return runSql<AdminAction>(sql`
     SELECT
       a.number AS "apartmentNumber",
       (t.first_name || ' ' || t.last_name) AS "tenantName",
@@ -1465,10 +1460,10 @@ async function getDepositMissingActions(): Promise<AdminAction[]> {
 
 // Loyer non déclaré irrécouvrable (rents.written_off_at — migration 20261008). Passe par to_jsonb
 // pour rester valide tant que la colonne n'existe pas : la clé est alors absente → NULL.
-export const RENT_NOT_WRITTEN_OFF = `(to_jsonb(r)->>'written_off_at') IS NULL`
+export const RENT_NOT_WRITTEN_OFF = sql`(to_jsonb(r)->>'written_off_at') IS NULL`
 
 async function getRentDueActions(): Promise<AdminAction[]> {
-  return runSql<AdminAction>(`
+  return runSql<AdminAction>(sql`
     SELECT
       a.number AS "apartmentNumber",
       (t.first_name || ' ' || t.last_name) AS "tenantName",
@@ -1489,7 +1484,7 @@ async function getRentDueActions(): Promise<AdminAction[]> {
 }
 
 async function getEdlToSendActions(): Promise<AdminAction[]> {
-  return runSql<AdminAction>(`
+  return runSql<AdminAction>(sql`
     SELECT
       a.number AS "apartmentNumber",
       (t.first_name || ' ' || t.last_name) AS "tenantName",
@@ -1509,7 +1504,7 @@ async function getEdlToSendActions(): Promise<AdminAction[]> {
 }
 
 async function getEntryEdlDateToConfirmActions(): Promise<AdminAction[]> {
-  return runSql<AdminAction>(`
+  return runSql<AdminAction>(sql`
     SELECT
       a.number AS "apartmentNumber",
       (t.first_name || ' ' || t.last_name) AS "tenantName",
@@ -1530,7 +1525,7 @@ async function getEntryEdlDateToConfirmActions(): Promise<AdminAction[]> {
 }
 
 async function getApplicationsPendingActions(): Promise<AdminAction[]> {
-  return runSql<AdminAction>(`
+  return runSql<AdminAction>(sql`
     SELECT
       a.number AS "apartmentNumber",
       (c.first_name || ' ' || c.last_name) AS "tenantName",
@@ -1547,7 +1542,7 @@ async function getApplicationsPendingActions(): Promise<AdminAction[]> {
 }
 
 async function getLeaseAwaitingSignatureActions(): Promise<AdminAction[]> {
-  return runSql<AdminAction>(`
+  return runSql<AdminAction>(sql`
     SELECT
       a.number AS "apartmentNumber",
       (c.first_name || ' ' || c.last_name) AS "tenantName",
@@ -1565,7 +1560,7 @@ async function getLeaseAwaitingSignatureActions(): Promise<AdminAction[]> {
 }
 
 async function getDepositToReturnActions(): Promise<AdminAction[]> {
-  return runSql<AdminAction>(`
+  return runSql<AdminAction>(sql`
     SELECT
       a.number AS "apartmentNumber",
       (t.first_name || ' ' || t.last_name) AS "tenantName",
@@ -1585,7 +1580,7 @@ async function getDepositToReturnActions(): Promise<AdminAction[]> {
 }
 
 async function getListingToPublishActions(): Promise<AdminAction[]> {
-  return runSql<AdminAction>(`
+  return runSql<AdminAction>(sql`
     SELECT
       a.number AS "apartmentNumber",
       (t.first_name || ' ' || t.last_name) AS "tenantName",

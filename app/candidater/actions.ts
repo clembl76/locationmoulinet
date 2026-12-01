@@ -3,6 +3,8 @@
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { uploadCandidateDocuments, sendCandidateNotificationEmail } from '@/lib/quittance'
 import { getTemporarilyUnavailableApartmentNumbers, temporarilyUnavailableMessage } from '@/lib/adminData'
+import { isIsoDate, isUuid } from '@/lib/sqlSafe'
+import { isApartmentNumber, isEmail } from '@/lib/inputValidation'
 
 export type CandidateResult =
   | { ok: true; applicationId: string; driveWarning?: string }
@@ -40,6 +42,20 @@ export async function createCandidateAction(formData: FormData): Promise<Candida
 
     if (!firstName || !lastName || !email || !apartmentId || !desiredSigningDate) {
       return { ok: false, error: 'Champs obligatoires manquants.' }
+    }
+    if (!isUuid(apartmentId)) {
+      return { ok: false, error: "L'appartement sélectionné est invalide." }
+    }
+    if (!isEmail(email) || (hasGuarantor && gEmail && !isEmail(gEmail))) {
+      return { ok: false, error: "L'adresse email est invalide." }
+    }
+    if (!isIsoDate(desiredSigningDate)) {
+      return { ok: false, error: 'La date de début de bail est invalide.' }
+    }
+    // Sert à nommer le dossier Drive et à l'objet de l'e-mail de notification
+    const rawAptNumber = (formData.get('apt_number') as string | null)?.trim()
+    if (rawAptNumber && !isApartmentNumber(rawAptNumber)) {
+      return { ok: false, error: "Le numéro d'appartement est invalide." }
     }
 
     // Appartement désactivé temporairement depuis la fiche admin : refus côté serveur
@@ -104,7 +120,9 @@ export async function createCandidateAction(formData: FormData): Promise<Candida
     let visitorId: string | null = null
     try {
       const emailNorm = email.toLowerCase()
-      const phoneNorm = phone?.replace(/\s/g, '') ?? null
+      // %, _, * et \ sont des jokers de ILIKE : les garder permettrait de rattacher la
+      // candidature à la visite d'un tiers.
+      const phoneNorm = phone?.replace(/[\s%_*\\]/g, '') ?? null
 
       const { data: byEmail } = await admin
         .from('visitors')

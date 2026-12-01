@@ -57,7 +57,7 @@ function baseFormData(overrides: Record<string, string> = {}) {
   fd.set('birth_place', 'Rouen')
   fd.set('address', '1 rue du Test')
   fd.set('family_status', 'Célibataire')
-  fd.set('apartment_id', 'apt-1')
+  fd.set('apartment_id', 'cccccccc-0000-4000-8000-000000000001')
   fd.set('apt_number', '7')
   fd.set('desired_signing_date', '2026-09-01')
   fd.set('has_guarantor', 'no')
@@ -163,7 +163,7 @@ describe('createCandidateAction — appartement temporairement indisponible', ()
 
     const result = await createCandidateAction(fd)
 
-    expect(getTemporarilyUnavailableApartmentNumbers).toHaveBeenCalledWith(['apt-1'])
+    expect(getTemporarilyUnavailableApartmentNumbers).toHaveBeenCalledWith(['cccccccc-0000-4000-8000-000000000001'])
     expect(result).toEqual({
       ok: false,
       error: "L'appartement 7 est temporairement indisponible : il ne peut pas recevoir de visite ni de candidature pour le moment.",
@@ -193,5 +193,42 @@ describe('createCandidateAction — appartement temporairement indisponible', ()
 
     expect(result).toEqual({ ok: false, error: 'DB indisponible' })
     expect(insert).not.toHaveBeenCalled()
+  })
+})
+
+describe('createCandidateAction — validation des entrées publiques', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getTemporarilyUnavailableApartmentNumbers).mockResolvedValue([])
+  })
+
+  it.each<[string, Record<string, string>, string]>([
+    ['identifiant d\'appartement', { apartment_id: "x' OR '1'='1" }, "L'appartement sélectionné est invalide."],
+    ['email', { email: 'a@b.fr\r\nBcc: x@y.fr' }, "L'adresse email est invalide."],
+    ['email du garant', { has_guarantor: 'yes', g_email: 'a@b.fr, c@d.fr' }, "L'adresse email est invalide."],
+    ['date de début de bail', { desired_signing_date: 'demain' }, 'La date de début de bail est invalide.'],
+    ['numéro d\'appartement', { apt_number: '../7' }, "Le numéro d'appartement est invalide."],
+  ])('refuse un champ invalide (%s) sans écriture', async (_label, overrides, error) => {
+    const { insert } = makeAdminMock()
+
+    const result = await createCandidateAction(baseFormData(overrides))
+
+    expect(result).toEqual({ ok: false, error })
+    expect(getTemporarilyUnavailableApartmentNumbers).not.toHaveBeenCalled()
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it('retire les jokers ILIKE du téléphone avant de chercher une visite liée', async () => {
+    const { from } = makeAdminMock()
+    const fd = baseFormData({ phone: '%_*\\ 06 12 34 56 78' })
+    fd.append('candidate_docs_identity', pdfFile('id.pdf'))
+    fd.append('candidate_docs_income', pdfFile('revenus.pdf'))
+
+    await createCandidateAction(fd)
+
+    const visitors = from.mock.results.filter((_r, i) => from.mock.calls[i][0] === 'visitors')
+    const select = visitors[0].value.select
+    const ilike = select.mock.results[0].value.ilike
+    expect(ilike).toHaveBeenCalledWith('phone', '%612345678%')
   })
 })

@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/session', () => ({
+  getSession: vi.fn().mockResolvedValue({ sub: 'admin', role: 'admin' }),
+}))
+
 vi.mock('@/lib/supabaseAdmin', () => ({
   createAdminClient: vi.fn(),
 }))
@@ -49,18 +53,18 @@ describe('updateDepositPaidAction — test de non-régression du module actions.
   it('met à jour deposit_paid et retourne ok:true', async () => {
     const { from, update, eq } = makeAdminMock()
 
-    const result = await updateDepositPaidAction('lease-1', '7', true)
+    const result = await updateDepositPaidAction('aaaaaaaa-0000-4000-8000-000000000001', '7', true)
 
     expect(result).toEqual({ ok: true })
     expect(from).toHaveBeenCalledWith('leases')
     expect(update).toHaveBeenCalledWith({ deposit_paid: true })
-    expect(eq).toHaveBeenCalledWith('id', 'lease-1')
+    expect(eq).toHaveBeenCalledWith('id', 'aaaaaaaa-0000-4000-8000-000000000001')
   })
 
   it('retourne ok:false avec le message d\'erreur si la mise à jour échoue', async () => {
     makeAdminMock({ message: 'Erreur DB' })
 
-    const result = await updateDepositPaidAction('lease-1', '7', false)
+    const result = await updateDepositPaidAction('aaaaaaaa-0000-4000-8000-000000000001', '7', false)
 
     expect(result).toEqual({ ok: false, error: 'Erreur DB' })
   })
@@ -74,7 +78,7 @@ describe('updateEdlSentAction', () => {
   it('renseigne edl_sent_at (date du jour) quand value=true', async () => {
     const { update } = makeAdminMock()
 
-    const result = await updateEdlSentAction('lease-1', '7', true)
+    const result = await updateEdlSentAction('aaaaaaaa-0000-4000-8000-000000000001', '7', true)
 
     expect(result).toEqual({ ok: true })
     expect(update).toHaveBeenCalledWith({ edl_sent_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
@@ -83,7 +87,7 @@ describe('updateEdlSentAction', () => {
   it('remet edl_sent_at à null quand value=false', async () => {
     const { update } = makeAdminMock()
 
-    await updateEdlSentAction('lease-1', '7', false)
+    await updateEdlSentAction('aaaaaaaa-0000-4000-8000-000000000001', '7', false)
 
     expect(update).toHaveBeenCalledWith({ edl_sent_at: null })
   })
@@ -97,7 +101,7 @@ describe('updateListingPublishedAction', () => {
   it('renseigne listing_published_at (date du jour) quand value=true', async () => {
     const { update } = makeAdminMock()
 
-    const result = await updateListingPublishedAction('lease-1', '7', true)
+    const result = await updateListingPublishedAction('aaaaaaaa-0000-4000-8000-000000000001', '7', true)
 
     expect(result).toEqual({ ok: true })
     expect(update).toHaveBeenCalledWith({ listing_published_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
@@ -106,7 +110,7 @@ describe('updateListingPublishedAction', () => {
   it('remet listing_published_at à null quand value=false', async () => {
     const { update } = makeAdminMock()
 
-    await updateListingPublishedAction('lease-1', '7', false)
+    await updateListingPublishedAction('aaaaaaaa-0000-4000-8000-000000000001', '7', false)
 
     expect(update).toHaveBeenCalledWith({ listing_published_at: null })
   })
@@ -120,7 +124,7 @@ describe('updateMoveInDateConfirmedAction', () => {
   it('renseigne move_in_date_confirmed_at (date du jour) quand value=true', async () => {
     const { update } = makeAdminMock()
 
-    const result = await updateMoveInDateConfirmedAction('lease-1', '31', true)
+    const result = await updateMoveInDateConfirmedAction('aaaaaaaa-0000-4000-8000-000000000001', '31', true)
 
     expect(result).toEqual({ ok: true })
     expect(update).toHaveBeenCalledWith({ move_in_date_confirmed_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
@@ -129,7 +133,7 @@ describe('updateMoveInDateConfirmedAction', () => {
   it('remet move_in_date_confirmed_at à null quand value=false', async () => {
     const { update } = makeAdminMock()
 
-    await updateMoveInDateConfirmedAction('lease-1', '31', false)
+    await updateMoveInDateConfirmedAction('aaaaaaaa-0000-4000-8000-000000000001', '31', false)
 
     expect(update).toHaveBeenCalledWith({ move_in_date_confirmed_at: null })
   })
@@ -143,18 +147,18 @@ describe('updateLeaseDateAction', () => {
   it('met à jour move_in_inspection_date et retourne ok:true', async () => {
     const { from, update, eq } = makeAdminMock()
 
-    const result = await updateLeaseDateAction('lease-1', '7', 'move_in_inspection_date', '2026-08-10')
+    const result = await updateLeaseDateAction('aaaaaaaa-0000-4000-8000-000000000001', '7', 'move_in_inspection_date', '2026-08-10')
 
     expect(result).toEqual({ ok: true })
     expect(from).toHaveBeenCalledWith('leases')
     expect(update).toHaveBeenCalledWith({ move_in_inspection_date: '2026-08-10' })
-    expect(eq).toHaveBeenCalledWith('id', 'lease-1')
+    expect(eq).toHaveBeenCalledWith('id', 'aaaaaaaa-0000-4000-8000-000000000001')
   })
 
   it('met à jour signing_date selon le champ demandé', async () => {
     const { update } = makeAdminMock()
 
-    await updateLeaseDateAction('lease-1', '7', 'signing_date', '2026-08-01')
+    await updateLeaseDateAction('aaaaaaaa-0000-4000-8000-000000000001', '7', 'signing_date', '2026-08-01')
 
     expect(update).toHaveBeenCalledWith({ signing_date: '2026-08-01' })
   })
@@ -162,7 +166,7 @@ describe('updateLeaseDateAction', () => {
   it('met à jour end_date selon le champ demandé', async () => {
     const { update } = makeAdminMock()
 
-    await updateLeaseDateAction('lease-1', '7', 'end_date', '2027-07-31')
+    await updateLeaseDateAction('aaaaaaaa-0000-4000-8000-000000000001', '7', 'end_date', '2027-07-31')
 
     expect(update).toHaveBeenCalledWith({ end_date: '2027-07-31' })
   })
@@ -170,7 +174,7 @@ describe('updateLeaseDateAction', () => {
   it('retourne ok:false avec le message d\'erreur si la mise à jour échoue', async () => {
     makeAdminMock({ message: 'Erreur DB' })
 
-    const result = await updateLeaseDateAction('lease-1', '7', 'move_in_inspection_date', '2026-08-10')
+    const result = await updateLeaseDateAction('aaaaaaaa-0000-4000-8000-000000000001', '7', 'move_in_inspection_date', '2026-08-10')
 
     expect(result).toEqual({ ok: false, error: 'Erreur DB' })
   })
@@ -197,7 +201,7 @@ describe('savePreavisAction — notice_given_at', () => {
   it('renseigne notice_given_at (date du jour) au premier préavis (valeur actuelle null)', async () => {
     const { update } = makePreavisAdminMock(null)
 
-    await savePreavisAction('lease-1', '7', '2026-12-31')
+    await savePreavisAction('aaaaaaaa-0000-4000-8000-000000000001', '7', '2026-12-31')
 
     expect(update).toHaveBeenCalledWith(expect.objectContaining({
       move_out_inspection_date: '2026-12-31',
@@ -209,7 +213,7 @@ describe('savePreavisAction — notice_given_at', () => {
   it('ne réécrit pas notice_given_at si déjà renseignée', async () => {
     const { update } = makePreavisAdminMock('2026-01-01')
 
-    await savePreavisAction('lease-1', '7', '2026-12-31')
+    await savePreavisAction('aaaaaaaa-0000-4000-8000-000000000001', '7', '2026-12-31')
 
     expect(update).toHaveBeenCalledWith({
       move_out_inspection_date: '2026-12-31',
@@ -350,5 +354,20 @@ describe('updateTemporarilyUnavailableAction', () => {
     expect(spy).toHaveBeenCalledWith(expect.stringContaining('apt 7'), expect.any(Error))
     expect(revalidatePath).not.toHaveBeenCalled()
     spy.mockRestore()
+  })
+})
+
+describe('updateLeaseDateAction — liste blanche vérifiée à l\'exécution', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('refuse une colonne qui n\'est pas une date éditable', async () => {
+    const { update } = makeAdminMock()
+
+    const result = await updateLeaseDateAction('aaaaaaaa-0000-4000-8000-000000000001', '7', 'deposit' as never, '0')
+
+    expect(result).toEqual({ ok: false, error: 'Champ non modifiable' })
+    expect(update).not.toHaveBeenCalled()
   })
 })

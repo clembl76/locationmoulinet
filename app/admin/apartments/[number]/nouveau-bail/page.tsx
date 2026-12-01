@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { runSqlAdmin } from '@/lib/adminData'
 import NouveauBailForm from './NouveauBailForm'
+import { sql, sqlText } from '@/lib/sqlSafe'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,7 +13,7 @@ export default async function NouveauBailPage({
   const { number } = await params
 
   const rows = await runSqlAdmin<{ id: string; number: string }>(
-    `SELECT id, number FROM apartments WHERE number = '${number.replace(/'/g, "''")}'`
+    sql`SELECT id, number FROM apartments WHERE number = ${sqlText(number)}`
   )
   if (!rows.length) notFound()
 

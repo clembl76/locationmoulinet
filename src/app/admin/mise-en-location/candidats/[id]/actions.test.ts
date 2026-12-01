@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('@/lib/session', () => ({
+  getSession: vi.fn().mockResolvedValue({ sub: 'admin', role: 'admin' }),
+}))
+
 vi.mock('@/lib/supabaseAdmin', () => ({
   createAdminClient: vi.fn(),
 }))
@@ -62,7 +66,7 @@ describe('updateApplicationStatusAction — accepted_at', () => {
   it('renseigne accepted_at quand le statut passe à accepted', async () => {
     const { update } = makeAdminMock()
 
-    const result = await updateApplicationStatusAction('app-1', 'accepted', null)
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
 
     expect(result.ok).toBe(true)
     expect(update).toHaveBeenCalledWith(expect.objectContaining({
@@ -74,7 +78,7 @@ describe('updateApplicationStatusAction — accepted_at', () => {
   it('ne renseigne pas accepted_at pour rejected', async () => {
     const { update } = makeAdminMock()
 
-    const result = await updateApplicationStatusAction('app-1', 'rejected', null)
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'rejected', null)
 
     expect(result.ok).toBe(true)
     expect(update).toHaveBeenCalledWith({ status: 'rejected' })
@@ -83,7 +87,7 @@ describe('updateApplicationStatusAction — accepted_at', () => {
   it('ne renseigne pas accepted_at pour withdrawn', async () => {
     const { update } = makeAdminMock()
 
-    const result = await updateApplicationStatusAction('app-1', 'withdrawn', null)
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'withdrawn', null)
 
     expect(result.ok).toBe(true)
     expect(update).toHaveBeenCalledWith({ status: 'withdrawn' })
@@ -114,7 +118,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
     vi.mocked(runSqlAdmin).mockResolvedValueOnce([bailRow])
     vi.mocked(generateBailAndUploadToDrive).mockResolvedValueOnce({ filename: 'bail.pdf' })
 
-    const result = await updateApplicationStatusAction('app-1', 'accepted', null)
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
 
     expect(result.ok).toBe(true)
     expect(result.warnings).toBeUndefined()
@@ -128,7 +132,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
       irlWarning: 'IRL potentiellement obsolète : bail généré avec le 4e trimestre 2025...',
     })
 
-    const result = await updateApplicationStatusAction('app-1', 'accepted', null)
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
 
     expect(result.ok).toBe(true)
     expect(result.warnings).toEqual(['IRL potentiellement obsolète : bail généré avec le 4e trimestre 2025...'])
@@ -139,7 +143,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
     vi.mocked(runSqlAdmin).mockResolvedValueOnce([bailRow])
     vi.mocked(generateBailAndUploadToDrive).mockRejectedValueOnce(new Error("Invalid Value"))
 
-    const result = await updateApplicationStatusAction('app-1', 'accepted', null)
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
 
     expect(result.ok).toBe(true)
     expect(result.warnings).toContain('Génération du bail échouée : Invalid Value')
@@ -155,7 +159,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
     vi.mocked(generateBailAndUploadToDrive).mockResolvedValueOnce({ filename: 'bail.pdf' })
     vi.mocked(triggerCandidateAcceptedWebhook).mockResolvedValueOnce({ ok: false, error: 'Make.com a répondu 500' })
 
-    const result = await updateApplicationStatusAction('app-1', 'accepted', null)
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
 
     expect(result.ok).toBe(true)
     expect(result.warnings).toContain('Webhook Make.com échoué : Make.com a répondu 500')
@@ -168,7 +172,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
     vi.mocked(generateBailAndUploadToDrive).mockResolvedValueOnce({ filename: 'bail.pdf' })
     vi.mocked(createGmailDraftCandidateAccepted).mockRejectedValueOnce(new Error('GMAIL_REFRESH_TOKEN invalide'))
 
-    const result = await updateApplicationStatusAction('app-1', 'accepted', null)
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
 
     expect(result.ok).toBe(true)
     expect(result.warnings).toContain('Brouillon Gmail échoué : GMAIL_REFRESH_TOKEN invalide')
@@ -181,7 +185,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
     vi.mocked(generateBailAndUploadToDrive).mockResolvedValueOnce({ filename: 'bail.pdf' })
     vi.mocked(createGoogleContacts).mockRejectedValueOnce(new Error('Contacts API quota dépassé'))
 
-    const result = await updateApplicationStatusAction('app-1', 'accepted', null)
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
 
     expect(result.ok).toBe(true)
     expect(result.warnings).toContain('Création des contacts Google échouée : Contacts API quota dépassé')
@@ -193,7 +197,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
     vi.mocked(generateBailAndUploadToDrive).mockRejectedValueOnce(new Error('Drive down'))
     vi.mocked(triggerCandidateAcceptedWebhook).mockResolvedValueOnce({ ok: false, error: 'timeout' })
 
-    const result = await updateApplicationStatusAction('app-1', 'accepted', null)
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
 
     expect(result.ok).toBe(true)
     expect(result.warnings).toHaveLength(2)
@@ -210,7 +214,7 @@ describe('Édition au clic — "Demande de bail" / "Candidat" / "Garant"', () =>
   it('updateCandidateFieldAction met à jour la table candidates avec le bon champ', async () => {
     const { from, update, eq } = makeAdminMock()
 
-    const result = await updateCandidateFieldAction('cand-1', 'first_name', 'Anaëlle', 'app-1')
+    const result = await updateCandidateFieldAction('cand-1', 'first_name', 'Anaëlle', 'bbbbbbbb-0000-4000-8000-000000000001')
 
     expect(result).toEqual({ ok: true })
     expect(from).toHaveBeenCalledWith('candidates')
@@ -221,7 +225,7 @@ describe('Édition au clic — "Demande de bail" / "Candidat" / "Garant"', () =>
   it('updateCandidateFieldAction enregistre null pour une valeur vide (pas une chaîne vide)', async () => {
     const { update } = makeAdminMock()
 
-    await updateCandidateFieldAction('cand-1', 'phone', '', 'app-1')
+    await updateCandidateFieldAction('cand-1', 'phone', '', 'bbbbbbbb-0000-4000-8000-000000000001')
 
     expect(update).toHaveBeenCalledWith({ phone: null })
   })
@@ -232,7 +236,7 @@ describe('Édition au clic — "Demande de bail" / "Candidat" / "Garant"', () =>
     const from = vi.fn().mockReturnValue({ update })
     vi.mocked(createAdminClient).mockReturnValue({ from } as ReturnType<typeof createAdminClient>)
 
-    const result = await updateCandidateFieldAction('cand-1', 'email', 'test@test.com', 'app-1')
+    const result = await updateCandidateFieldAction('cand-1', 'email', 'test@test.com', 'bbbbbbbb-0000-4000-8000-000000000001')
 
     expect(result).toEqual({ ok: false, error: 'Erreur DB' })
   })
@@ -240,7 +244,7 @@ describe('Édition au clic — "Demande de bail" / "Candidat" / "Garant"', () =>
   it('updateGuarantorFieldAction met à jour la table candidate_guarantors', async () => {
     const { from, update, eq } = makeAdminMock()
 
-    const result = await updateGuarantorFieldAction('guar-1', 'last_name', 'DUPONT', 'app-1')
+    const result = await updateGuarantorFieldAction('guar-1', 'last_name', 'DUPONT', 'bbbbbbbb-0000-4000-8000-000000000001')
 
     expect(result).toEqual({ ok: true })
     expect(from).toHaveBeenCalledWith('candidate_guarantors')
@@ -251,28 +255,28 @@ describe('Édition au clic — "Demande de bail" / "Candidat" / "Garant"', () =>
   it('updateApplicationFieldAction met à jour la table candidate_applications (ex. apartment_id)', async () => {
     const { from, update, eq } = makeAdminMock()
 
-    const result = await updateApplicationFieldAction('app-1', 'apartment_id', 'apt-42')
+    const result = await updateApplicationFieldAction('bbbbbbbb-0000-4000-8000-000000000001', 'apartment_id', 'apt-42')
 
     expect(result).toEqual({ ok: true })
     expect(from).toHaveBeenCalledWith('candidate_applications')
     expect(update).toHaveBeenCalledWith({ apartment_id: 'apt-42' })
-    expect(eq).toHaveBeenCalledWith('id', 'app-1')
+    expect(eq).toHaveBeenCalledWith('id', 'bbbbbbbb-0000-4000-8000-000000000001')
   })
 
   it('updateApplicationFieldAction accepte desired_signing_date et created_at', async () => {
     const { update } = makeAdminMock()
 
-    await updateApplicationFieldAction('app-1', 'desired_signing_date', '2026-10-01')
+    await updateApplicationFieldAction('bbbbbbbb-0000-4000-8000-000000000001', 'desired_signing_date', '2026-10-01')
     expect(update).toHaveBeenCalledWith({ desired_signing_date: '2026-10-01' })
 
-    await updateApplicationFieldAction('app-1', 'created_at', '2026-09-15')
+    await updateApplicationFieldAction('bbbbbbbb-0000-4000-8000-000000000001', 'created_at', '2026-09-15')
     expect(update).toHaveBeenCalledWith({ created_at: '2026-09-15' })
   })
 
   it('updateVisitorFieldAction met à jour la table visitors (ex. comments)', async () => {
     const { from, update, eq } = makeAdminMock()
 
-    const result = await updateVisitorFieldAction('visitor-1', 'comments', 'Très motivé', 'app-1')
+    const result = await updateVisitorFieldAction('visitor-1', 'comments', 'Très motivé', 'bbbbbbbb-0000-4000-8000-000000000001')
 
     expect(result).toEqual({ ok: true })
     expect(from).toHaveBeenCalledWith('visitors')
@@ -283,10 +287,10 @@ describe('Édition au clic — "Demande de bail" / "Candidat" / "Garant"', () =>
   it('updateVisitorFieldAction accepte les champs numériques (desired_duration_months, total_income)', async () => {
     const { update } = makeAdminMock()
 
-    await updateVisitorFieldAction('visitor-1', 'desired_duration_months', '12', 'app-1')
+    await updateVisitorFieldAction('visitor-1', 'desired_duration_months', '12', 'bbbbbbbb-0000-4000-8000-000000000001')
     expect(update).toHaveBeenCalledWith({ desired_duration_months: '12' })
 
-    await updateVisitorFieldAction('visitor-1', 'total_income', '1500', 'app-1')
+    await updateVisitorFieldAction('visitor-1', 'total_income', '1500', 'bbbbbbbb-0000-4000-8000-000000000001')
     expect(update).toHaveBeenCalledWith({ total_income: '1500' })
   })
 })
@@ -309,7 +313,7 @@ describe('signLeaseAction — candidate_application_id / signed_at', () => {
     const tenantSelect = vi.fn().mockReturnValue({ single: tenantSingle })
     const tenantInsert = vi.fn().mockReturnValue({ select: tenantSelect })
 
-    const leaseSingle = vi.fn().mockResolvedValue({ data: { id: 'lease-1' }, error: null })
+    const leaseSingle = vi.fn().mockResolvedValue({ data: { id: 'aaaaaaaa-0000-4000-8000-000000000001' }, error: null })
     const leaseSelect = vi.fn().mockReturnValue({ single: leaseSingle })
     const leaseInsert = vi.fn().mockReturnValue({ select: leaseSelect })
 
@@ -326,7 +330,7 @@ describe('signLeaseAction — candidate_application_id / signed_at', () => {
   }
 
   const baseOpts = {
-    applicationId: 'app-1',
+    applicationId: 'bbbbbbbb-0000-4000-8000-000000000001',
     candidateId: 'cand-1',
     aptNumber: '7',
     visitorId: null,
@@ -361,7 +365,7 @@ describe('signLeaseAction — candidate_application_id / signed_at', () => {
 
     expect(result.ok).toBe(true)
     expect(leaseInsert).toHaveBeenCalledWith(
-      expect.objectContaining({ candidate_application_id: 'app-1' })
+      expect.objectContaining({ candidate_application_id: 'bbbbbbbb-0000-4000-8000-000000000001' })
     )
   })
 
@@ -399,7 +403,7 @@ describe('signLeaseAction — candidate_application_id / signed_at', () => {
 describe('addCandidateDocumentAction — ajout de document (candidat ou garant)', () => {
   function makeFormData(overrides: Record<string, string | File> = {}) {
     const fd = new FormData()
-    fd.set('applicationId', 'app-1')
+    fd.set('applicationId', 'bbbbbbbb-0000-4000-8000-000000000001')
     fd.set('owner', 'candidate')
     fd.set('aptNumber', '7')
     fd.set('candidateLastName', 'Dupont')
@@ -488,7 +492,7 @@ describe('addCandidateDocumentAction — ajout de document (candidat ou garant)'
     await addCandidateDocumentAction(fd)
 
     expect(insert).toHaveBeenCalledWith({
-      application_id: 'app-1',
+      application_id: 'bbbbbbbb-0000-4000-8000-000000000001',
       owner: 'candidate',
       file_name: 'piece-identite.pdf',
       drive_url: 'https://drive.google.com/doc-1',
@@ -515,5 +519,25 @@ describe('addCandidateDocumentAction — ajout de document (candidat ou garant)'
     const result = await addCandidateDocumentAction(fd)
 
     expect(result).toEqual({ ok: false, error: 'Erreur DB' })
+  })
+})
+
+describe('édition de champs — liste blanche vérifiée à l\'exécution', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  const ID = 'bbbbbbbb-0000-4000-8000-000000000001'
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['candidat', () => updateCandidateFieldAction(ID, 'id' as never, 'x', ID)],
+    ['garant', () => updateGuarantorFieldAction(ID, 'candidate_id' as never, 'x', ID)],
+    ['demande de bail', () => updateApplicationFieldAction(ID, 'status' as never, 'signed')],
+    ['visite', () => updateVisitorFieldAction(ID, 'email' as never, 'x', ID)],
+  ])('refuse une colonne non éditable (%s)', async (_label, call) => {
+    const { update } = makeAdminMock()
+
+    expect(await call()).toEqual({ ok: false, error: 'Champ non modifiable' })
+    expect(update).not.toHaveBeenCalled()
   })
 })

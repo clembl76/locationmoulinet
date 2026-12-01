@@ -1,5 +1,6 @@
 'use server'
 
+import { requireAdmin } from '@/lib/auth'
 import { getRentsForLeaseYear } from '@/lib/adminData'
 import { getQuittanceData, generateQuittancePdf, createGmailDraft } from '@/lib/quittance'
 
@@ -13,6 +14,7 @@ export async function generateQuittancesForMonthsAction(
   year: number,
   months: number[],
 ): Promise<QuittanceMonthResult[]> {
+  await requireAdmin('generateQuittancesForMonthsAction')
   const qData = await getQuittanceData(leaseId)
   if (!qData) return months.map(m => ({ month: m, ok: false, error: 'Données du bail introuvables' }))
 
@@ -44,6 +46,7 @@ export async function getRentsForYearAction(
   leaseId: string,
   year: number,
 ): Promise<{ month: number; amount_expected: number; amount_received: number | null; is_prorata: boolean }[]> {
+  await requireAdmin('getRentsForYearAction')
   const rents = await getRentsForLeaseYear(leaseId, year)
   return rents.map(r => ({
     month: r.month,

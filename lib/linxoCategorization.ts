@@ -1,5 +1,6 @@
 import { createAdminClient } from './supabaseAdmin'
 import { runSqlAdmin } from './adminData'
+import { sql, sqlText } from './sqlSafe'
 import { MONTH_LABELS } from './monthLabels'
 
 type Mapping = { libelle_pattern: string; type: string; supplier: string }
@@ -53,7 +54,7 @@ export async function runCategorization(): Promise<{ updated: number; errors: st
   const transactions = txRows ?? []
 
   // 2. Fetch tenants with their apartment and lease (tous les baux, pas seulement actifs)
-  const tenants = await runSqlAdmin<TenantInfo>(`
+  const tenants = await runSqlAdmin<TenantInfo>(sql`
     SELECT DISTINCT ON (t.id, l.id)
       t.last_name,
       t.first_name,
@@ -68,7 +69,7 @@ export async function runCategorization(): Promise<{ updated: number; errors: st
   `)
 
   // 3. Fetch guarantors with their tenant's apartment and lease (tous les baux)
-  const guarantors = await runSqlAdmin<GuarantorInfo>(`
+  const guarantors = await runSqlAdmin<GuarantorInfo>(sql`
     SELECT DISTINCT ON (g.id, l.id)
       g.last_name,
       t.last_name AS tenant_last_name,
@@ -83,7 +84,7 @@ export async function runCategorization(): Promise<{ updated: number; errors: st
   `)
 
   // 4. Fetch mappings (ordered by pattern length desc for most-specific-first matching)
-  const mappings = await runSqlAdmin<Mapping>(`
+  const mappings = await runSqlAdmin<Mapping>(sql`
     SELECT libelle_pattern, type, supplier
     FROM linxo_mappings
     ORDER BY length(libelle_pattern) DESC
@@ -223,9 +224,9 @@ export async function learnMapping(
   const admin = createAdminClient()
 
   // Check if any existing mapping matches this libellé
-  const existing = await runSqlAdmin<{ id: string }>(`
+  const existing = await runSqlAdmin<{ id: string }>(sql`
     SELECT id FROM linxo_mappings
-    WHERE '${libelle.replace(/'/g, "''")}' ILIKE '%' || libelle_pattern || '%'
+    WHERE ${sqlText(libelle)} ILIKE '%' || libelle_pattern || '%'
     LIMIT 1
   `)
 

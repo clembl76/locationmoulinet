@@ -1,5 +1,6 @@
 'use server'
 
+import { denyUnlessAdmin, requireAdmin } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { revalidatePath } from 'next/cache'
 
@@ -24,6 +25,8 @@ async function getSettingsId(): Promise<string | null> {
 // ── Paramètres globaux ────────────────────────────────────────────────────────
 
 export async function setVisitActiveAction(active: boolean): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('setVisitActiveAction')
+  if (denied) return denied
   const id = await getSettingsId()
   if (!id) return { ok: false, error: 'Ligne visit_settings introuvable.' }
   const admin = createAdminClient()
@@ -37,6 +40,8 @@ export async function setVisitActiveAction(active: boolean): Promise<{ ok: boole
 }
 
 export async function setCandidatureActiveAction(active: boolean): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('setCandidatureActiveAction')
+  if (denied) return denied
   const id = await getSettingsId()
   if (!id) return { ok: false, error: 'Ligne visit_settings introuvable.' }
   const admin = createAdminClient()
@@ -50,6 +55,8 @@ export async function setCandidatureActiveAction(active: boolean): Promise<{ ok:
 }
 
 export async function setSlotDurationAction(minutes: number): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('setSlotDurationAction')
+  if (denied) return denied
   const id = await getSettingsId()
   if (!id) return { ok: false, error: 'Ligne visit_settings introuvable.' }
   const admin = createAdminClient()
@@ -64,6 +71,7 @@ export async function setSlotDurationAction(minutes: number): Promise<{ ok: bool
 // ── Règles récurrentes ────────────────────────────────────────────────────────
 
 export async function addRuleAction(dayOfWeek: number, startTime: string, endTime: string) {
+  await requireAdmin('addRuleAction')
   const admin = createAdminClient()
   await admin.from('visit_availability_rules').insert({
     day_of_week: dayOfWeek,
@@ -74,6 +82,7 @@ export async function addRuleAction(dayOfWeek: number, startTime: string, endTim
 }
 
 export async function deleteRuleAction(id: string) {
+  await requireAdmin('deleteRuleAction')
   const admin = createAdminClient()
   await admin.from('visit_availability_rules').delete().eq('id', id)
   REVALIDATE()
@@ -87,6 +96,7 @@ export async function addExceptionAction(
   startTime: string | null,
   endTime: string | null
 ) {
+  await requireAdmin('addExceptionAction')
   const admin = createAdminClient()
   await admin.from('visit_availability_exceptions').insert({
     date,
@@ -98,6 +108,7 @@ export async function addExceptionAction(
 }
 
 export async function deleteExceptionAction(id: string) {
+  await requireAdmin('deleteExceptionAction')
   const admin = createAdminClient()
   await admin.from('visit_availability_exceptions').delete().eq('id', id)
   REVALIDATE()
@@ -111,6 +122,8 @@ export async function updateContactAction(contact: {
   contact_email: string
   contact_website: string
 }): Promise<{ ok: boolean; error?: string }> {
+  const denied = await denyUnlessAdmin('updateContactAction')
+  if (denied) return denied
   const id = await getSettingsId()
   if (!id) return { ok: false, error: 'Ligne visit_settings introuvable.' }
   const admin = createAdminClient()

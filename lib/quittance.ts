@@ -4,6 +4,7 @@ import fs from 'fs'
 import { Readable } from 'stream'
 import { google } from 'googleapis'
 import { runSqlAdmin } from './adminData'
+import { sql, sqlText, sqlUuid } from './sqlSafe'
 import { buildTenantListEmailBody, buildEdlEntreeEmailBody, EDL_ENTREE_EMAIL_SUBJECT } from './emailFormatting'
 import { calcProrataBreakdown, checkIrlFreshness, computeQuittancePeriod, escapeDriveQueryValue, fmtShortDate, parseInseeIrlXml } from './quittanceUtils'
 
@@ -46,7 +47,7 @@ export type QuittanceData = {
 // ─── Fetch data ───────────────────────────────────────────────────────────────
 
 export async function getQuittanceData(leaseId: string): Promise<QuittanceData | null> {
-  const rows = await runSqlAdmin<QuittanceData>(`
+  const rows = await runSqlAdmin<QuittanceData>(sql`
     SELECT DISTINCT ON (l.id)
       t.title           AS tenant_title,
       t.last_name       AS tenant_last_name,
@@ -70,7 +71,7 @@ export async function getQuittanceData(leaseId: string): Promise<QuittanceData |
     JOIN owners o          ON o.id = b.owner_id
     JOIN lease_tenants lt  ON lt.lease_id = l.id
     JOIN tenants t         ON t.id = lt.tenant_id
-    WHERE l.id = '${leaseId}'
+    WHERE l.id = ${sqlUuid(leaseId)}
     ORDER BY l.id, t.last_name
     LIMIT 1
   `)
@@ -227,13 +228,13 @@ export async function getQuittanceCautionData(
   if (!base) return null
 
   const [depositRows, guarantorRows] = await Promise.all([
-    runSqlAdmin<{ deposit: number }>(`
-      SELECT COALESCE(deposit, 0) AS deposit FROM leases WHERE id = '${leaseId}' LIMIT 1
+    runSqlAdmin<{ deposit: number }>(sql`
+      SELECT COALESCE(deposit, 0) AS deposit FROM leases WHERE id = ${sqlUuid(leaseId)} LIMIT 1
     `),
-    runSqlAdmin<{ email: string | null }>(`
+    runSqlAdmin<{ email: string | null }>(sql`
       SELECT g.email FROM guarantors g
       JOIN lease_tenants lt ON lt.tenant_id = g.tenant_id
-      WHERE lt.lease_id = '${leaseId}'
+      WHERE lt.lease_id = ${sqlUuid(leaseId)}
       LIMIT 1
     `),
   ])
@@ -394,7 +395,7 @@ export type AttestationData = {
 }
 
 export async function getAttestationData(leaseId: string): Promise<AttestationData | null> {
-  const rows = await runSqlAdmin<Omit<AttestationData, 'guarantor_email'>>(`
+  const rows = await runSqlAdmin<Omit<AttestationData, 'guarantor_email'>>(sql`
     SELECT DISTINCT ON (l.id)
       t.title           AS tenant_title,
       t.last_name       AS tenant_last_name,
@@ -414,16 +415,16 @@ export async function getAttestationData(leaseId: string): Promise<AttestationDa
     JOIN owners o          ON o.id = b.owner_id
     JOIN lease_tenants lt  ON lt.lease_id = l.id
     JOIN tenants t         ON t.id = lt.tenant_id
-    WHERE l.id = '${leaseId}'
+    WHERE l.id = ${sqlUuid(leaseId)}
     ORDER BY l.id, t.last_name
     LIMIT 1
   `)
   if (!rows[0]) return null
 
-  const guarantorRows = await runSqlAdmin<{ email: string | null }>(`
+  const guarantorRows = await runSqlAdmin<{ email: string | null }>(sql`
     SELECT g.email FROM guarantors g
     JOIN lease_tenants lt ON lt.tenant_id = g.tenant_id
-    WHERE lt.lease_id = '${leaseId}'
+    WHERE lt.lease_id = ${sqlUuid(leaseId)}
     LIMIT 1
   `)
 
@@ -608,7 +609,7 @@ export async function getAttestationLoyerCafData(
   leaseId: string,
   tenantIsUpToDate: boolean
 ): Promise<AttestationLoyerCafData | null> {
-  const rows = await runSqlAdmin<Omit<AttestationLoyerCafData, 'owner_siret' | 'tenant_is_up_to_date'>>(`
+  const rows = await runSqlAdmin<Omit<AttestationLoyerCafData, 'owner_siret' | 'tenant_is_up_to_date'>>(sql`
     SELECT DISTINCT ON (l.id)
       o.title              AS owner_title,
       o.first_name         AS owner_first_name,
@@ -634,20 +635,20 @@ export async function getAttestationLoyerCafData(
     JOIN owners o         ON o.id = b.owner_id
     JOIN lease_tenants lt ON lt.lease_id = l.id
     JOIN tenants t        ON t.id = lt.tenant_id
-    WHERE l.id = '${leaseId}'
+    WHERE l.id = ${sqlUuid(leaseId)}
     ORDER BY l.id, t.last_name
     LIMIT 1
   `)
   if (!rows[0]) return null
 
   // siret ajouté par une migration ultérieure — best-effort
-  const siretRows = await runSqlAdmin<{ owner_siret: string | null }>(`
+  const siretRows = await runSqlAdmin<{ owner_siret: string | null }>(sql`
     SELECT o.siret AS owner_siret
     FROM leases l
     JOIN apartments a ON a.id = l.apartment_id
     JOIN buildings b  ON b.id = a.building_id
     JOIN owners o     ON o.id = b.owner_id
-    WHERE l.id = '${leaseId}'
+    WHERE l.id = ${sqlUuid(leaseId)}
     LIMIT 1
   `).catch(() => [] as { owner_siret: string | null }[])
 
@@ -1048,7 +1049,7 @@ export async function createCalendarPreavisEvent(opts: {
     guarantor_first_name: string | null
     guarantor_phone: string | null
   }
-  const rows = await runSqlAdmin<LeaseRow>(`
+  const rows = await runSqlAdmin<LeaseRow>(sql`
     SELECT
       t.first_name      AS tenant_first_name,
       t.last_name       AS tenant_last_name,
@@ -1063,7 +1064,7 @@ export async function createCalendarPreavisEvent(opts: {
     JOIN lease_tenants lt ON lt.lease_id = l.id
     JOIN tenants t ON t.id = lt.tenant_id
     LEFT JOIN guarantors g ON g.tenant_id = t.id
-    WHERE l.id = '${opts.leaseId}'
+    WHERE l.id = ${sqlUuid(opts.leaseId)}
     LIMIT 1
   `)
   const row = rows[0]
@@ -1399,7 +1400,7 @@ export async function generateBailAndUploadToDrive(opts: {
     owner_phone: string | null
     owner_email: string | null
   }
-  const aptRows = await runSqlAdmin<AptRow>(`
+  const aptRows = await runSqlAdmin<AptRow>(sql`
     SELECT a.type AS apt_type, a.surface_area, a.floor_label, b.address AS building_address,
            a.description,
            o.title            AS owner_title,
@@ -1411,7 +1412,7 @@ export async function generateBailAndUploadToDrive(opts: {
     FROM apartments a
     JOIN buildings b ON b.id = a.building_id
     LEFT JOIN owners o ON o.id = b.owner_id
-    WHERE a.number = '${opts.aptNumber}'
+    WHERE a.number = ${sqlText(opts.aptNumber)}
     LIMIT 1
   `)
   const apt = aptRows[0]
@@ -1424,12 +1425,12 @@ export async function generateBailAndUploadToDrive(opts: {
   let ownerBirthPlace: string | null = null
   try {
     type ExtRow = { etat_civil: string | null; birth_date: string | null; birth_place: string | null }
-    const extRows = await runSqlAdmin<ExtRow>(`
+    const extRows = await runSqlAdmin<ExtRow>(sql`
       SELECT o.etat_civil, o.birth_date::text AS birth_date, o.birth_place
       FROM apartments a
       JOIN buildings b ON b.id = a.building_id
       LEFT JOIN owners o ON o.id = b.owner_id
-      WHERE a.number = '${opts.aptNumber}'
+      WHERE a.number = ${sqlText(opts.aptNumber)}
       LIMIT 1
     `)
     if (extRows[0]) {
@@ -1953,7 +1954,7 @@ export async function sendTenantListEmail(opts: {
   }
 
   const allTenants = await runSqlAdmin<TenantRow>(
-    `SELECT a.number AS apartment_number, t.title, t.first_name, t.last_name, t.phone, t.email,
+    sql`SELECT a.number AS apartment_number, t.title, t.first_name, t.last_name, t.phone, t.email,
             l.move_in_inspection_date, l.move_out_inspection_date
      FROM leases l
      JOIN apartments a ON a.id = l.apartment_id
@@ -2013,7 +2014,7 @@ export async function sendTenantListEmailFull(): Promise<void> {
   }
 
   const tenants = await runSqlAdmin<TenantRow>(
-    `SELECT a.number AS apartment_number, t.title, t.first_name, t.last_name, t.phone, t.email,
+    sql`SELECT a.number AS apartment_number, t.title, t.first_name, t.last_name, t.phone, t.email,
             l.move_in_inspection_date, l.move_out_inspection_date
      FROM leases l
      JOIN apartments a ON a.id = l.apartment_id

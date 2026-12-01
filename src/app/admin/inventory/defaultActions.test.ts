@@ -2,6 +2,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { DEFAULT_INVENTORY, DEFAULT_EDL, DEFAULT_INVENTORY_NAMED } from '@/app/admin/inventory/defaultData'
 
+vi.mock('@/lib/session', () => ({
+  getSession: vi.fn().mockResolvedValue({ sub: 'admin', role: 'admin' }),
+}))
+
 vi.mock('@/lib/supabaseAdmin', () => ({
   createAdminClient: vi.fn(),
 }))

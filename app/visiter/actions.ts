@@ -2,16 +2,19 @@
 
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { runSqlAdmin, getTemporarilyUnavailableApartmentNumbers, temporarilyUnavailableMessage } from '@/lib/adminData'
+import { sql, sqlDate, sqlInt, sqlUuidList, isIsoDate, isUuid } from '@/lib/sqlSafe'
+import { isEmail, isVisitTime } from '@/lib/inputValidation'
 import { createVisitCalendarEvent, sendVisitNotificationEmail } from '@/lib/quittance'
 import { generateSlots, jsDayToRule, filterSlotsForToday } from '@/lib/visitSlotUtils'
 
 // ── Action publique : créneaux disponibles pour une date ──────────────────────
 
 export async function getAvailableSlotsAction(date: string): Promise<string[]> {
+  if (!isIsoDate(date)) return []
   try {
     // 1. Paramètres globaux
     const settings = await runSqlAdmin<{ active: boolean; slot_duration_minutes: number }>(
-      `SELECT active, slot_duration_minutes FROM visit_settings LIMIT 1`
+      sql`SELECT active, slot_duration_minutes FROM visit_settings LIMIT 1`
     )
     if (!settings[0]?.active) return []
 
@@ -19,9 +22,9 @@ export async function getAvailableSlotsAction(date: string): Promise<string[]> {
 
     // 2. Exceptions pour cette date (journée entière ou plages horaires)
     const exceptions = await runSqlAdmin<{ start_time: string | null; end_time: string | null }>(
-      `SELECT start_time::text, end_time::text
+      sql`SELECT start_time::text, end_time::text
        FROM visit_availability_exceptions
-       WHERE date = '${date}'::date`
+       WHERE date = ${sqlDate(date)}::date`
     )
     // Exception journée entière (start_time IS NULL)
     if (exceptions.some(e => e.start_time === null)) return []
@@ -30,9 +33,9 @@ export async function getAvailableSlotsAction(date: string): Promise<string[]> {
     const d = new Date(date + 'T12:00:00')
     const dayOfWeek = jsDayToRule(d.getDay())
     const rules = await runSqlAdmin<{ start_time: string; end_time: string }>(
-      `SELECT start_time::text, end_time::text
+      sql`SELECT start_time::text, end_time::text
        FROM visit_availability_rules
-       WHERE day_of_week = ${dayOfWeek}
+       WHERE day_of_week = ${sqlInt(dayOfWeek)}
        ORDER BY start_time`
     )
     if (rules.length === 0) return []
@@ -55,7 +58,7 @@ export async function getAvailableSlotsAction(date: string): Promise<string[]> {
 
     // 6. Créneaux déjà réservés ce jour
     const booked = await runSqlAdmin<{ visit_time: string }>(
-      `SELECT visit_time::text FROM visitors WHERE visit_date = '${date}'::date`
+      sql`SELECT visit_time::text FROM visitors WHERE visit_date = ${sqlDate(date)}::date`
     )
     const bookedSet = new Set(booked.map(r => r.visit_time.slice(0, 5)))
 
@@ -69,7 +72,8 @@ export async function getAvailableSlotsAction(date: string): Promise<string[]> {
       available = filterSlotsForToday(available, nowMins, 120)
     }
     return available
-  } catch {
+  } catch (e) {
+    console.error(`[getAvailableSlotsAction] créneaux indisponibles pour le ${date}`, e)
     return []
   }
 }
@@ -100,6 +104,15 @@ export async function createVisitorAction(data: {
     if (data.apartment_ids.length === 0) {
       return { ok: false, error: 'Veuillez sélectionner au moins un appartement.' }
     }
+    if (!Array.isArray(data.apartment_ids) || !data.apartment_ids.every(isUuid)) {
+      return { ok: false, error: "La sélection d'appartements est invalide." }
+    }
+    if (!isEmail(data.email.trim())) {
+      return { ok: false, error: "L'adresse email est invalide." }
+    }
+    if (!isIsoDate(data.visit_date) || !isVisitTime(data.visit_time)) {
+      return { ok: false, error: "La date ou l'heure de visite est invalide." }
+    }
 
     // Appartements désactivés temporairement depuis la fiche admin : refus côté serveur
     const unavailable = await getTemporarilyUnavailableApartmentNumbers(data.apartment_ids)
@@ -109,10 +122,10 @@ export async function createVisitorAction(data: {
 
     // Vérification cross-building côté serveur
     const aptBuildings = await runSqlAdmin<{ building_address: string }>(
-      `SELECT DISTINCT b.address AS building_address
+      sql`SELECT DISTINCT b.address AS building_address
        FROM apartments a
        JOIN buildings b ON b.id = a.building_id
-       WHERE a.id IN (${data.apartment_ids.map(id => `'${id}'`).join(',')})`
+       WHERE a.id IN (${sqlUuidList(data.apartment_ids)})`
     )
     if (aptBuildings.length > 1) {
       return { ok: false, error: 'Vous ne pouvez pas réserver une visite pour des appartements dans des immeubles différents.' }
@@ -153,17 +166,17 @@ export async function createVisitorAction(data: {
     try {
       const [buildingInfo, aptNumbers, settings] = await Promise.all([
         runSqlAdmin<{ building_short_name: string; building_address: string }>(
-          `SELECT DISTINCT b.short_name AS building_short_name, b.address AS building_address
+          sql`SELECT DISTINCT b.short_name AS building_short_name, b.address AS building_address
            FROM apartments a JOIN buildings b ON b.id = a.building_id
-           WHERE a.id IN (${data.apartment_ids.map(id => `'${id}'`).join(',')}) LIMIT 1`
+           WHERE a.id IN (${sqlUuidList(data.apartment_ids)}) LIMIT 1`
         ),
         runSqlAdmin<{ number: string }>(
-          `SELECT a.number FROM apartments a
-           WHERE a.id IN (${data.apartment_ids.map(id => `'${id}'`).join(',')})
+          sql`SELECT a.number FROM apartments a
+           WHERE a.id IN (${sqlUuidList(data.apartment_ids)})
            ORDER BY a.number`
         ),
         runSqlAdmin<{ slot_duration_minutes: number; contact_name: string | null; contact_email: string | null; contact_phone: string | null; contact_website: string | null }>(
-          `SELECT slot_duration_minutes, contact_name, contact_email, contact_phone, contact_website
+          sql`SELECT slot_duration_minutes, contact_name, contact_email, contact_phone, contact_website
            FROM visit_settings LIMIT 1`
         ),
       ])
@@ -197,9 +210,10 @@ export async function createVisitorAction(data: {
         totalIncome: data.total_income,
         desiredDurationMonths: data.desired_duration_months,
         comments: data.comments.trim(),
-      }).catch(() => { /* non-bloquant */ })
-    } catch {
-      // non-bloquant — la réservation est déjà enregistrée
+      }).catch(e => console.error(`[createVisitorAction] e-mail de notification non envoyé (visiteur ${visitor.id})`, e))
+    } catch (e) {
+      // Non bloquant : la réservation est déjà enregistrée
+      console.error(`[createVisitorAction] agenda ou notification en échec (visiteur ${visitor.id})`, e)
     }
 
     return { ok: true, visitorId: visitor.id }
