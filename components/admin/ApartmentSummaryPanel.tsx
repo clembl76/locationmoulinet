@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useKeyedLoad } from '@/lib/useKeyedLoad'
 import { getLeaseDatesAction, type LeaseDates } from '@/app/admin/inventory/summaryActions'
 
 function formatDate(dateStr: string | null): string {
@@ -19,20 +20,16 @@ export default function ApartmentSummaryPanel({
   leaseId: string
 }) {
   const [dates, setDates] = useState<LeaseDates | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    setLoading(true)
-    getLeaseDatesAction(leaseId).then(d => {
-      setDates(d)
-      setLoading(false)
-    })
-  }, [leaseId])
+  const { loading, error: loadError } = useKeyedLoad(
+    leaseId, () => getLeaseDatesAction(leaseId), setDates, 'Dates du bail',
+  )
 
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
       {loading ? (
         <p className="text-sm text-gray-400">Chargement…</p>
+      ) : loadError ? (
+        <p className="text-sm text-red-500">Impossible de charger les dates du bail : {loadError}</p>
       ) : !dates ? null : (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
           <div>

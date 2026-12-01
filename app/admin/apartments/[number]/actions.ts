@@ -283,7 +283,7 @@ export async function generateQuittanceCautionAction(
   aptNumber: string
 ): Promise<QuittanceActionResult> {
   try {
-    const data = await getQuittanceCautionData(leaseId, aptNumber)
+    const data = await getQuittanceCautionData(leaseId)
     if (!data) throw new Error('Données du bail introuvables')
     if (!data.caution_amount) throw new Error('Montant de caution introuvable (champ deposit du bail)')
 

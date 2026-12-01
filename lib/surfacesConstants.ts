@@ -1,7 +1,3 @@
-export const ROOM_TYPES = [
-  'Partout', 'Parties communes', 'Cave', 'Chambre', 'Couloir', 'Cuisine', 'Salle de bains', 'Salon', 'Toilettes',
-] as const
-
 export const SURFACE_TYPES = [
   'Crédence',
   'Escalier',

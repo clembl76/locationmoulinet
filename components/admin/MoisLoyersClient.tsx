@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
+import Link from 'next/link'
 import type { AdminApartment } from '@/lib/adminData'
 
 type OccupationFilter = 'loue' | 'depart' | 'disponible'
@@ -75,7 +76,8 @@ export default function MoisLoyersClient({
   function toggleOcc(v: OccupationFilter) {
     setOccupation(prev => {
       const next = new Set(prev)
-      next.has(v) ? next.delete(v) : next.add(v)
+      if (next.has(v)) next.delete(v)
+      else next.add(v)
       return next
     })
   }
@@ -83,7 +85,8 @@ export default function MoisLoyersClient({
   function toggleBuilding(v: string) {
     setSelectedBuildings(prev => {
       const next = new Set(prev)
-      next.has(v) ? next.delete(v) : next.add(v)
+      if (next.has(v)) next.delete(v)
+      else next.add(v)
       return next
     })
   }
@@ -185,12 +188,12 @@ export default function MoisLoyersClient({
                 </p>
               )}
             </div>
-            <a
+            <Link
               href="/admin/apartments"
               className="ml-auto text-xs text-teal hover:underline flex-shrink-0"
             >
               Voir les appartements →
-            </a>
+            </Link>
           </div>
         </div>
       </div>

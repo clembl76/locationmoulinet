@@ -114,3 +114,25 @@ describe('QuittancesGenerator — génération', () => {
     expect(await screen.findByText('Bail introuvable')).toBeInTheDocument()
   })
 })
+
+describe('QuittancesGenerator — chargement des loyers', () => {
+  it('affiche l’erreur si les loyers ne se chargent pas', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockGetRentsForYear.mockRejectedValue(new Error('réseau coupé'))
+    render(<QuittancesGenerator apartments={apartments} />)
+    expect(await screen.findByText('réseau coupé')).toBeInTheDocument()
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
+  })
+
+  it('vide la sélection quand l’année change', async () => {
+    const user = userEvent.setup()
+    mockGetRentsForYear.mockResolvedValue([
+      { month: 1, amount_expected: 500, amount_received: null, is_prorata: false },
+    ])
+    render(<QuittancesGenerator apartments={apartments} />)
+    await user.click(await screen.findByText('Janvier'))
+    await user.selectOptions(screen.getAllByRole('combobox')[1], String(new Date().getFullYear() - 1))
+    expect(screen.getByRole('button', { name: 'Sélectionner au moins un mois' })).toBeDisabled()
+  })
+})

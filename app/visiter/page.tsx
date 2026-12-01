@@ -4,6 +4,7 @@ import {
   getVisitAvailabilityRules,
   getVisitAvailabilityExceptions,
 } from '@/lib/adminData'
+import Link from 'next/link'
 import VisitorForm from '@/components/VisitorForm'
 import { publicFontClassName } from '@/lib/fonts'
 
@@ -22,9 +23,9 @@ export default async function VisiterPage() {
   return (
     <div className={`min-h-screen bg-white ${publicFontClassName}`}>
       <header className="bg-white border-b border-gray-100 px-6 py-4">
-        <a href="/" className="text-sm font-semibold text-gray-900 hover:text-teal transition-colors">
+        <Link href="/" className="text-sm font-semibold text-gray-900 hover:text-teal transition-colors">
           ← Location Moulinet
-        </a>
+        </Link>
       </header>
 
       <main className="max-w-2xl mx-auto px-4 sm:px-6 py-10">
@@ -43,12 +44,12 @@ export default async function VisiterPage() {
               Nos disponibilités pour les visites sont momentanément suspendues.
               N&apos;hésitez pas à revenir consulter cette page prochainement.
             </p>
-            <a
+            <Link
               href="/"
               className="inline-block mt-2 text-sm text-teal hover:text-gray-900 font-medium underline underline-offset-2"
             >
               Retour à l&apos;accueil
-            </a>
+            </Link>
           </div>
         ) : (
           <>

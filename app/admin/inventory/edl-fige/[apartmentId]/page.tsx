@@ -36,7 +36,7 @@ export default async function EdlFigePage({
           href="/admin/inventory"
           className="text-sm text-teal hover:underline"
         >
-          ← Retour à l'inventaire
+          ← Retour à l{"'"}inventaire
         </Link>
       </div>
       <EdlFigeView

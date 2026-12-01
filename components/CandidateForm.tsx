@@ -680,14 +680,14 @@ export default function CandidateForm({ apartments }: { apartments: CandidateApa
       {/* ── Résumé des conditions manquantes ─────────────────────────────── */}
       {!canSubmit && !pending && (
         <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 space-y-0.5">
-          <p className="font-semibold mb-1">Pour activer le bouton d'envoi :</p>
+          <p className="font-semibold mb-1">Pour activer le bouton d{"'"}envoi :</p>
           {!desiredDate && <p>• Renseignez la date de début souhaitée</p>}
           {!selectedAptId && <p>• Sélectionnez un appartement</p>}
           {hasGuarantor === null && <p>• Précisez si vous avez un garant (Oui / Non)</p>}
           {hasErrors && <p>• Corrigez les erreurs dans les champs email ou téléphone</p>}
-          {hasGuarantor !== null && missingCandidateIdentity && <p>• Joignez votre pièce d'identité</p>}
+          {hasGuarantor !== null && missingCandidateIdentity && <p>• Joignez votre pièce d{"'"}identité</p>}
           {missingCandidateIncome && <p>• Joignez un justificatif de revenus</p>}
-          {missingGuarantorIdentity && <p>• Joignez la pièce d'identité du garant</p>}
+          {missingGuarantorIdentity && <p>• Joignez la pièce d{"'"}identité du garant</p>}
           {missingGuarantorIncome && <p>• Joignez un justificatif de revenus du garant</p>}
         </div>
       )}

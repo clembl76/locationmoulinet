@@ -12,9 +12,8 @@ const nextConfig: NextConfig = {
     // production (la requête est déjà rejetée par Vercel avant d'atteindre Next.js) et masquait
     // le vrai problème en local. Alignée ici pour qu'un dépassement produise une erreur Next.js
     // propre plutôt qu'un échec silencieux, cohérent avec la limite client dans CandidateForm.tsx.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     serverActions: { bodySizeLimit: '4.5mb' },
-  } as any,
+  },
 };
 
 export default nextConfig;

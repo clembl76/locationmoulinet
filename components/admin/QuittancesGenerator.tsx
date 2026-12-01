@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useTransition, useEffect } from 'react'
+import { useState, useTransition } from 'react'
+import { useKeyedLoad } from '@/lib/useKeyedLoad'
 import type { ApartmentWithLease } from '@/lib/adminData'
 import { generateQuittancesForMonthsAction, getRentsForYearAction } from '@/app/admin/payments/quittancesActions'
 import { MONTHS_FULL } from '@/lib/monthLabels'
@@ -22,20 +23,19 @@ export default function QuittancesGenerator({ apartments }: { apartments: Apartm
   const [rents, setRents]           = useState<RentInfo[]>([])
   const [selected, setSelected]     = useState<Set<number>>(new Set())
   const [results, setResults]       = useState<MonthResult[] | null>(null)
-  const [loadingRents, setLoadingRents] = useState(false)
-  const [loadError, setLoadError]       = useState<string | null>(null)
   const [pending, startTransition]  = useTransition()
 
-  useEffect(() => {
-    if (!leaseId) return
+  const { loading: loadingRents, error: loadError } = useKeyedLoad(
+    leaseId ? `${leaseId}:${year}` : '',
+    () => getRentsForYearAction(leaseId, year),
+    setRents,
+    "Loyers de l'année",
+  )
+
+  function resetSelection() {
     setSelected(new Set())
     setResults(null)
-    setLoadError(null)
-    setLoadingRents(true)
-    getRentsForYearAction(leaseId, year)
-      .then(r => { setRents(r); setLoadingRents(false) })
-      .catch(e => { setLoadError(e instanceof Error ? e.message : 'Erreur'); setLoadingRents(false) })
-  }, [leaseId, year])
+  }
 
   function toggleMonth(m: number) {
     setSelected(prev => {
@@ -78,6 +78,7 @@ export default function QuittancesGenerator({ apartments }: { apartments: Apartm
               const apt = apartments.find(a => a.lease_id === e.target.value)
               setLeaseId(e.target.value)
               setAptNumber(apt?.apartment_number ?? '')
+              resetSelection()
             }}
             className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30"
           >
@@ -95,7 +96,7 @@ export default function QuittancesGenerator({ apartments }: { apartments: Apartm
           </label>
           <select
             value={year}
-            onChange={e => setYear(Number(e.target.value))}
+            onChange={e => { setYear(Number(e.target.value)); resetSelection() }}
             className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30"
           >
             {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
@@ -107,7 +108,7 @@ export default function QuittancesGenerator({ apartments }: { apartments: Apartm
       <div>
         <div className="flex items-center justify-between mb-2">
           <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Mois</span>
-          {rents.length > 0 && (
+          {!loadingRents && !loadError && rents.length > 0 && (
             <button onClick={toggleAll} className={buttonClass({ variant: 'link', size: 'sm' })}>
               {selected.size === rents.length ? 'Désélectionner tout' : 'Tout sélectionner'}
             </button>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import InventoryManager from '@/components/admin/InventoryManager'
 import type { ApartmentForInventory } from '@/lib/adminData'
@@ -9,11 +9,12 @@ import type { ApartmentForInventory } from '@/lib/adminData'
 const mockGetInventory = vi.fn()
 const mockGetAllItems = vi.fn()
 const mockFillDefault = vi.fn()
+const mockAddItem = vi.fn()
 
 vi.mock('@/app/admin/inventory/actions', () => ({
   getInventoryForApartmentAction: (...args: unknown[]) => mockGetInventory(...args),
   getAllItemsAction: (...args: unknown[]) => mockGetAllItems(...args),
-  addInventoryItemAction: vi.fn(),
+  addInventoryItemAction: (...args: unknown[]) => mockAddItem(...args),
   updateInventoryItemAction: vi.fn(),
   deleteInventoryItemAction: vi.fn(),
   createCatalogItemAction: vi.fn(),
@@ -195,5 +196,108 @@ describe('InventoryManager — appartement vacant (sans bail actif)', () => {
       expect(screen.getByRole('button', { name: /Figer l'EDL/ })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /Remplir par défaut/ })).toBeInTheDocument()
     })
+  })
+})
+
+describe('InventoryManager — chargement de l’inventaire', () => {
+  const two = [...apartments, ...vacantApartments]
+  const row = (id: string, name: string) => ({
+    id, item_id: id, item_name: name, item_category: 'Meuble ou objet', room: 'Chambre',
+    quantity: 1, condition: null, notes: null, item_unit_price: null, item_reference_url: null,
+  })
+
+  beforeEach(() => {
+    mockGetAllItems.mockResolvedValue([])
+    mockGetInventory.mockReset()
+  })
+
+  it('charge l’inventaire de l’appartement pré-sélectionné par l’URL', async () => {
+    mockGetInventory.mockResolvedValue([row('r1', 'Lit')])
+    render(<InventoryManager apartments={two} initialAptId="apt-1" />)
+    expect(await screen.findByText('Lit')).toBeInTheDocument()
+    expect(mockGetInventory).toHaveBeenCalledWith('apt-1')
+  })
+
+  it('ignore la réponse en retard de l’appartement précédent', async () => {
+    const user = userEvent.setup()
+    let resolveFirst!: (rows: unknown[]) => void
+    mockGetInventory.mockImplementation((id: string) => id === 'apt-1'
+      ? new Promise(resolve => { resolveFirst = resolve })
+      : Promise.resolve([row('r2', 'Chaise')]))
+    render(<InventoryManager apartments={two} />)
+    await user.selectOptions(screen.getByRole('combobox'), 'apt-1')
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'apt-2')
+    expect(await screen.findByText('Chaise')).toBeInTheDocument()
+    await act(async () => resolveFirst([row('r1', 'Lit')]))
+    expect(screen.getByText('Chaise')).toBeInTheDocument()
+    expect(screen.queryByText('Lit')).not.toBeInTheDocument()
+  })
+
+  it('affiche et journalise l’erreur de chargement', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockGetInventory.mockRejectedValue(new Error('réseau coupé'))
+    render(<InventoryManager apartments={two} initialAptId="apt-1" />)
+    expect(await screen.findByText(/Impossible de charger.*réseau coupé/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ Ajouter un item' })).not.toBeInTheDocument()
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
+  })
+
+  it('reprend la pièce par défaut quand l’item choisi change', async () => {
+    const user = userEvent.setup()
+    mockGetInventory.mockResolvedValue([])
+    mockGetAllItems.mockResolvedValue([
+      { id: 'i1', name: 'Lit', category: 'Meuble ou objet', default_room: 'Chambre', reference_url: null, unit_price: null, labor_cost: null },
+      { id: 'i2', name: 'Four', category: 'Appareil électrique', default_room: 'Cuisine', reference_url: null, unit_price: null, labor_cost: null },
+    ])
+    render(<InventoryManager apartments={two} initialAptId="apt-1" />)
+    await user.click(await screen.findByRole('button', { name: '+ Ajouter un item' }))
+    await user.selectOptions(screen.getByRole('listbox'), 'i2')
+    expect(screen.getByDisplayValue('Cuisine')).toBeInTheDocument()
+  })
+
+  it('préremplit la pièce par défaut du premier item à l’ouverture', async () => {
+    const user = userEvent.setup()
+    mockGetInventory.mockResolvedValue([])
+    mockGetAllItems.mockResolvedValue([
+      { id: 'i2', name: 'Four', category: 'Appareil électrique', default_room: 'Cuisine', reference_url: null, unit_price: null, labor_cost: null },
+    ])
+    render(<InventoryManager apartments={apartments} initialAptId="apt-1" />)
+    await user.click(await screen.findByRole('button', { name: '+ Ajouter un item' }))
+    expect(screen.getByDisplayValue('Cuisine')).toBeInTheDocument()
+  })
+})
+
+describe('InventoryManager — liste unique des pièces', () => {
+  const variant = { id: 'i9', name: 'Accroche', category: 'Meuble ou objet', default_room: 'Indifférent', reference_url: null, unit_price: null, labor_cost: null }
+
+  async function openForm() {
+    const user = userEvent.setup()
+    mockGetInventory.mockResolvedValue([])
+    mockGetAllItems.mockResolvedValue([variant])
+    mockAddItem.mockReset()
+    render(<InventoryManager apartments={apartments} initialAptId="apt-1" />)
+    await user.click(await screen.findByRole('button', { name: '+ Ajouter un item' }))
+    return user
+  }
+
+  it('affiche et enregistre « Partout » pour une ancienne variante', async () => {
+    const user = await openForm()
+    mockAddItem.mockResolvedValue({ ok: true })
+    expect(screen.queryByText('Indifférent')).not.toBeInTheDocument()
+    expect(screen.getByDisplayValue('Partout')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '+ Ajouter' }))
+    expect(mockAddItem).toHaveBeenCalledWith('apt-1', 'i9', 'Partout', 1, 'Bon état', null)
+  })
+
+  it('affiche et journalise un ajout refusé, formulaire conservé', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const user = await openForm()
+    mockAddItem.mockResolvedValue({ ok: false, error: 'valeur refusée' })
+    await user.click(screen.getByRole('button', { name: '+ Ajouter' }))
+    expect(await screen.findByText('Ajout impossible : valeur refusée')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '+ Ajouter' })).toBeEnabled()
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
   })
 })

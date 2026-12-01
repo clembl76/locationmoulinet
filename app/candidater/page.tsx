@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { getApartmentsForCandidature, getVisitSettings } from '@/lib/adminData'
 import CandidateForm from '@/components/CandidateForm'
 import { publicFontClassName } from '@/lib/fonts'
@@ -22,11 +23,11 @@ export default async function CandidaterPage() {
               </svg>
             </div>
             <p className="text-sm text-gray-500 max-w-sm mx-auto">
-              Il n'est pas possible de déposer son dossier actuellement. N'hésitez pas à revenir consulter cette page prochainement.
+              Il n{"'"}est pas possible de déposer son dossier actuellement. N{"'"}hésitez pas à revenir consulter cette page prochainement.
             </p>
-            <a href="/" className="inline-block mt-2 text-sm text-teal hover:underline">
-              Retour à l'accueil
-            </a>
+            <Link href="/" className="inline-block mt-2 text-sm text-teal hover:underline">
+              Retour à l{"'"}accueil
+            </Link>
           </div>
         </div>
       </main>

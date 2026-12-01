@@ -3,6 +3,7 @@ import { MONTH_LABELS } from '@/lib/monthLabels'
 import { buttonClass } from '@/lib/buttonStyles'
 import { getDriveTenantFolderUrl, getDriveEdlEntryUrl } from '@/lib/quittance'
 import { notFound } from 'next/navigation'
+import Link from 'next/link'
 import QuittanceButton from '@/components/admin/QuittanceButton'
 import DepositPaidCheckbox from '@/components/admin/DepositPaidCheckbox'
 import AttestationLocationButton from '@/components/admin/AttestationLocationButton'
@@ -70,9 +71,9 @@ export default async function AdminApartmentDetailPage({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <a href="/admin/apartments" className="text-sm text-gray-400 hover:text-gray-600">
+      <Link href="/admin/apartments" className="text-sm text-gray-400 hover:text-gray-600">
         ← Appartements
-      </a>
+      </Link>
 
       <div className="flex items-center gap-3 flex-wrap">
         <h1 className="text-2xl font-bold text-gray-900">

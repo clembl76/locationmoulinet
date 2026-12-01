@@ -1,6 +1,8 @@
+import type { Room } from '@/lib/rooms'
+
 type DefaultInventoryRow = {
   item_id: string
-  room: string
+  room: Room
   quantity: number
   condition: string
 }
@@ -8,8 +10,8 @@ type DefaultInventoryRow = {
 export type DefaultNamedInventoryRow = {
   item_name: string
   item_category: string
-  item_default_room: string
-  room: string
+  item_default_room: Room
+  room: Room
   quantity: number
   condition: string
 }
@@ -18,7 +20,7 @@ type DefaultSurfaceRow = {
   surface: string
   material: string | null
   condition: string
-  room: string | null
+  room: Room | null
 }
 
 export const DEFAULT_INVENTORY: DefaultInventoryRow[] = [

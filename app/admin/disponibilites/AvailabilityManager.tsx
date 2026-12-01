@@ -330,7 +330,7 @@ export default function AvailabilityManager({
 
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium text-gray-900">Durée d'un créneau</p>
+            <p className="text-sm font-medium text-gray-900">Durée d{"'"}un créneau</p>
             <p className="text-xs text-gray-400 mt-0.5">Durée allouée par visite.</p>
           </div>
           <select

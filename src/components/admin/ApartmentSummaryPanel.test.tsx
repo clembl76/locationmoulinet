@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import ApartmentSummaryPanel from '@/components/admin/ApartmentSummaryPanel'
 
 const mockGetDates = vi.fn()
@@ -57,5 +56,17 @@ describe('ApartmentSummaryPanel', () => {
   it('appelle getLeaseDatesAction avec le bon leaseId', async () => {
     render(<ApartmentSummaryPanel apartmentId="apt-42" leaseId="lease-99" />)
     await waitFor(() => expect(mockGetDates).toHaveBeenCalledWith('lease-99'))
+  })
+})
+
+describe('ApartmentSummaryPanel — échec du chargement', () => {
+  it('affiche et journalise l’erreur', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockGetDates.mockRejectedValue(new Error('réseau coupé'))
+    render(<ApartmentSummaryPanel apartmentId="apt-1" leaseId="lease-1" />)
+    expect(await screen.findByText(/Impossible de charger les dates du bail.*réseau coupé/)).toBeInTheDocument()
+    expect(screen.queryByText('Chargement…')).not.toBeInTheDocument()
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
   })
 })

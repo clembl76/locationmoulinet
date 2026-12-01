@@ -359,3 +359,17 @@ describe('SurfacesEdl — suppression', () => {
     expect(mockDeleteSurface).toHaveBeenCalledWith('surf-1')
   })
 })
+
+describe('SurfacesEdl — échec du chargement', () => {
+  it('affiche et journalise l’erreur', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockGetDistinctNames.mockResolvedValue([])
+    mockGetSurfaces.mockRejectedValue(new Error('réseau coupé'))
+    render(<SurfacesEdl apartmentId="apt-1" />)
+    expect(await screen.findByText(/Impossible de charger les surfaces.*réseau coupé/)).toBeInTheDocument()
+    expect(screen.queryByText('Chargement…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ Ajouter' })).not.toBeInTheDocument()
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
+  })
+})

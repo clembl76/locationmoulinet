@@ -219,7 +219,7 @@ function EdlHeaderContent({
         {header.owner_phone && <p>Téléphone : {header.owner_phone}</p>}
         {header.owner_email && <p>Email : {header.owner_email}</p>}
         <p className="text-gray-500 italic mt-1">Désigné ci-après «{' '}le Bailleur{' '}»</p>
-        <p className="font-semibold">D'UNE PART</p>
+        <p className="font-semibold">D{"'"}UNE PART</p>
       </div>
 
       <p className="font-semibold">ET :</p>
@@ -233,7 +233,7 @@ function EdlHeaderContent({
         {header.tenant_phone && <p>Téléphone : {header.tenant_phone}</p>}
         {header.tenant_email && <p>Email : {header.tenant_email}</p>}
         <p className="text-gray-500 italic mt-1">Désignés ci-après «{' '}le Locataire{' '}»</p>
-        <p className="font-semibold">D'AUTRE PART</p>
+        <p className="font-semibold">D{"'"}AUTRE PART</p>
       </div>
     </div>
   )

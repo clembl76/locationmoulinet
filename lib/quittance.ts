@@ -105,7 +105,6 @@ export async function generateQuittancePdf(
   month: number,
   amountReceived: number
 ): Promise<{ pdfBytes: Uint8Array; filename: string }> {
-  const moisFr = MOIS_FR[month]
   const { periodStartIso, periodEndIso } = computeQuittancePeriod(
     year, month, data.lease_signing_date, data.lease_move_out_date
   )
@@ -220,8 +219,7 @@ export type QuittanceCautionData = QuittanceData & {
 }
 
 export async function getQuittanceCautionData(
-  leaseId: string,
-  aptNumber: string
+  leaseId: string
 ): Promise<QuittanceCautionData | null> {
   const base = await getQuittanceData(leaseId)
   if (!base) return null

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { SURFACE_TYPES, SURFACE_MATERIALS, ROOM_TYPES } from '@/lib/surfacesConstants'
+import { SURFACE_TYPES, SURFACE_MATERIALS } from '@/lib/surfacesConstants'
 
 describe('surfacesConstants — SURFACE_TYPES', () => {
   it('contient les types de base', () => {
@@ -58,27 +58,5 @@ describe('surfacesConstants — SURFACE_MATERIALS', () => {
 
   it('ne contient pas de doublons', () => {
     expect(new Set(SURFACE_MATERIALS).size).toBe(SURFACE_MATERIALS.length)
-  })
-})
-
-describe('surfacesConstants — ROOM_TYPES', () => {
-  it('contient les pièces standard', () => {
-    expect(ROOM_TYPES).toContain('Chambre')
-    expect(ROOM_TYPES).toContain('Cuisine')
-    expect(ROOM_TYPES).toContain('Salle de bains')
-    expect(ROOM_TYPES).toContain('Toilettes')
-    expect(ROOM_TYPES).toContain('Cave')
-    expect(ROOM_TYPES).toContain('Couloir')
-    expect(ROOM_TYPES).toContain('Partout')
-    expect(ROOM_TYPES).toContain('Parties communes')
-    expect(ROOM_TYPES).toContain('Salon')
-  })
-
-  it('ne contient pas de doublons', () => {
-    expect(new Set(ROOM_TYPES).size).toBe(ROOM_TYPES.length)
-  })
-
-  it('est identique à la liste des pièces de InventoryManager', () => {
-    expect(ROOM_TYPES).toHaveLength(9)
   })
 })

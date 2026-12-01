@@ -208,3 +208,16 @@ describe('ApartmentInstallationPanel — toggle charges', () => {
     await waitFor(() => expect(mockUpdateCharges).toHaveBeenCalledWith('apt-1', 'forfait', null))
   })
 })
+
+describe('ApartmentInstallationPanel — échec du chargement', () => {
+  it('affiche et journalise l’erreur', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockGetInstallation.mockRejectedValue(new Error('réseau coupé'))
+    render(<ApartmentInstallationPanel apartmentId="apt-1" />)
+    expect(await screen.findByText(/Impossible de charger les installations.*réseau coupé/)).toBeInTheDocument()
+    expect(screen.queryByText('Chargement…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Ajouter|Modifier/ })).not.toBeInTheDocument()
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
+  })
+})

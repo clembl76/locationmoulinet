@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
+import { useKeyedLoad } from '@/lib/useKeyedLoad'
 import type { SurfaceRow } from '@/app/admin/inventory/surfacesActions'
 import {
   getAllDistinctSurfaceNamesAction,
@@ -9,7 +10,8 @@ import {
   updateSurfaceAction,
   deleteSurfaceAction,
 } from '@/app/admin/inventory/surfacesActions'
-import { SURFACE_TYPES, SURFACE_MATERIALS, ROOM_TYPES } from '@/lib/surfacesConstants'
+import { SURFACE_TYPES, SURFACE_MATERIALS } from '@/lib/surfacesConstants'
+import { ROOMS, toRoom } from '@/lib/rooms'
 import { buttonClass } from '@/lib/buttonStyles'
 
 const CONDITIONS = ['Neuf', 'Bon état', "État d'usage", 'Mauvais état']
@@ -27,7 +29,7 @@ function SurfaceRow({
   onSave: (id: string, room: string | null, material: string | null, condition: string | null, notes: string | null) => Promise<void>
   onDelete: (id: string) => Promise<void>
 }) {
-  const [room, setRoom] = useState(row.room ?? '')
+  const [room, setRoom] = useState<string>(row.room ? toRoom(row.room) : '')
   const [material, setMaterial] = useState(row.material ?? '')
   const [condition, setCondition] = useState(row.condition ?? '')
   const [notes, setNotes] = useState(row.notes ?? '')
@@ -48,7 +50,7 @@ function SurfaceRow({
         <select value={room} onChange={e => { setRoom(e.target.value); setDirty(true) }}
           className={inputCls + ' w-full'}>
           <option value="">—</option>
-          {ROOM_TYPES.map(r => <option key={r} value={r}>{r}</option>)}
+          {ROOMS.map(r => <option key={r} value={r}>{r}</option>)}
         </select>
       </td>
       <td className="px-3 py-2.5">
@@ -90,7 +92,6 @@ function SurfaceRow({
 
 export default function SurfacesEdl({ apartmentId }: { apartmentId: string }) {
   const [surfaces, setSurfaces] = useState<SurfaceRow[]>([])
-  const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
 
@@ -121,14 +122,9 @@ export default function SurfacesEdl({ apartmentId }: { apartmentId: string }) {
     getAllDistinctSurfaceNamesAction().then(setDbSurfaceNames).catch(() => {})
   }, [])
 
-  useEffect(() => {
-    if (!apartmentId) return
-    setLoading(true)
-    getSurfacesForApartmentAction(apartmentId).then(rows => {
-      setSurfaces(rows)
-      setLoading(false)
-    })
-  }, [apartmentId])
+  const { loading, error: loadError } = useKeyedLoad(
+    apartmentId, () => getSurfacesForApartmentAction(apartmentId), setSurfaces, 'Surfaces EDL',
+  )
 
   async function handleSave(id: string, room: string | null, material: string | null, condition: string | null, notes: string | null) {
     await updateSurfaceAction(id, room, material, condition, notes)
@@ -188,7 +184,7 @@ export default function SurfacesEdl({ apartmentId }: { apartmentId: string }) {
             <span className="text-sm font-normal text-gray-400">{surfaces.length}</span>
           )}
         </button>
-        {open && (
+        {open && !loadError && (
           <button onClick={handleToggleAdd}
             className={buttonClass()}>
             + Ajouter
@@ -198,6 +194,8 @@ export default function SurfacesEdl({ apartmentId }: { apartmentId: string }) {
 
       {open && (loading ? (
         <p className="text-sm text-gray-400 p-6">Chargement…</p>
+      ) : loadError ? (
+        <p className="text-sm text-red-500 p-6">Impossible de charger les surfaces : {loadError}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm" style={{ minWidth: 780 }}>
@@ -247,7 +245,7 @@ export default function SurfacesEdl({ apartmentId }: { apartmentId: string }) {
                         <select value={newRoom} onChange={e => setNewRoom(e.target.value)}
                           className={inputCls + ' w-full'}>
                           <option value="">—</option>
-                          {ROOM_TYPES.map(r => <option key={r} value={r}>{r}</option>)}
+                          {ROOMS.map(r => <option key={r} value={r}>{r}</option>)}
                         </select>
                       </div>
                       <div>
@@ -290,7 +288,7 @@ export default function SurfacesEdl({ apartmentId }: { apartmentId: string }) {
               {surfaces.length === 0 && !showAdd ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-sm text-gray-400 italic">
-                    Aucune surface enregistrée. Cliquez sur "+ Ajouter".
+                    Aucune surface enregistrée. Cliquez sur {'"+ Ajouter"'}.
                   </td>
                 </tr>
               ) : (

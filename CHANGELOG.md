@@ -2,6 +2,25 @@
 
 ## [Non publié]
 
+### 2026-11-30 — Une seule liste de pièces
+- **⚠️ Migration à exécuter manuellement** dans l'éditeur SQL Supabase : `supabase/migrations/20261130_unify_room_type.sql`. Elle réduit l'enum `room_type` aux neuf pièces et remplace toute autre valeur de `items`, `inventory` et `surfaces` par « Partout » (irréversible : lancer d'abord la requête de relevé en tête de fichier)
+- Nouveau `lib/rooms.ts` (`ROOMS`, `toRoom`), qui remplace `ROOMS` d'`InventoryManager.tsx`, `ROOM_TYPES` de `surfacesConstants.ts` et `ROOM_MAP` de `scripts/seed_items.mjs`
+- `scripts/items.csv` : 86 anciennes valeurs de la colonne « Pièce » remplacées par « Partout »
+- Les formulaires affichent « Partout » pour une ancienne variante, et c'est cette valeur qui est enregistrée
+- Un ajout refusé à l'inventaire affiche désormais un message (il était ignoré)
+- Tests : `rooms.test.ts` (nouveau, dont la concordance avec la migration), `InventoryManager.test.tsx`, `surfacesConstants.test.ts`
+
+### 2026-11-30 — Fix des 37 erreurs ESLint
+- **Chargements (`react-hooks/set-state-in-effect`)** : nouveau hook `lib/useKeyedLoad.ts` (dates du bail, clés, installations, surfaces, loyers de l'année, inventaire). L'état de chargement est déduit de la clé déjà chargée, et la réponse en retard d'un appartement ou d'une année précédente est ignorée
+- **Erreurs de chargement** : désormais journalisées et affichées dans ces six écrans (au lieu d'un « Chargement… » sans fin ou d'une erreur seulement journalisée) ; les boutons d'ajout et de modification concernés sont masqués
+- `InventoryManager.tsx` : la pièce par défaut est ajustée pendant le rendu, sans effet
+- **JSX** : apostrophes et guillemets échappés avec `{"'"}`, sans entités HTML
+- **Navigation** : les liens statiques signalés utilisent `<Link />`. Les liens du menu admin restent des `<a>`
+- `AdminActionsTable.tsx` : `SortBtn` sorti du composant parent
+- `next.config.ts` : suppression du cast `as any`
+- Nettoyage ciblé : variable, paramètre et import inutilisés, expressions ternaires de `MoisLoyersClient.tsx`
+- Tests : `useKeyedLoad.test.tsx` (nouveau) et nouveaux cas sur les six écrans (erreurs, réponses en retard, sélection des mois, pièce par défaut)
+
 ### 2026-11-30 — Import Linxo : le fichier du compte Renard s'appelle « perso »
 - `lib/linxoImport.ts` (`detectSource`) : un CSV dont le nom contient `perso` est rattaché à la source `renard` ; un fichier nommé `renard` n'est plus reconnu. La valeur enregistrée en base, le badge et le filtre « Renard » de l'écran Paiements sont inchangés (pas de migration, déduplication préservée)
 - Nouvelle constante `EXPECTED_LINXO_FILENAMES` (`moulinet`, `bonsenfants`, `vieuxpalais`, `perso`), utilisée dans le message « Fichier ignoré (nom non reconnu, attendu : …) »

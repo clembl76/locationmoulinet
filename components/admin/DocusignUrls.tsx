@@ -79,7 +79,7 @@ export default function DocusignUrls({
       </div>
 
       <div className="space-y-1">
-        <label className="block text-xs text-gray-500">Lien EDL d'entrée (Docusign)</label>
+        <label className="block text-xs text-gray-500">Lien EDL d{"'"}entrée (Docusign)</label>
         <input
           value={edlUrl}
           onChange={e => setEdlUrl(e.target.value)}

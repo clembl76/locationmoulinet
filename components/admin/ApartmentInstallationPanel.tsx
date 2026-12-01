@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useKeyedLoad } from '@/lib/useKeyedLoad'
 import {
   getInstallationAction,
   updateInstallationAction,
@@ -23,7 +24,6 @@ EAU
 export default function ApartmentInstallationPanel({ apartmentId }: { apartmentId: string }) {
   const [open, setOpen] = useState(true)
   const [installation, setInstallation] = useState<EdlInstallation | null>(null)
-  const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(false)
   const [draftHot, setDraftHot] = useState('')
   const [draftHeating, setDraftHeating] = useState('')
@@ -34,16 +34,17 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
   const [meterReadings, setMeterReadings] = useState('')
   const [savingCharges, setSavingCharges] = useState(false)
 
-  useEffect(() => {
-    setLoading(true)
-    getInstallationAction(apartmentId).then(inst => {
+  const { loading, error: loadError } = useKeyedLoad(
+    apartmentId,
+    () => getInstallationAction(apartmentId),
+    inst => {
       setInstallation(inst)
       const ct = (inst?.charges_type ?? 'forfait') === 'compteurs' ? 'compteurs' : 'forfait'
       setChargesType(ct)
       setMeterReadings(inst?.meter_readings ?? '')
-      setLoading(false)
-    })
-  }, [apartmentId])
+    },
+    'Installations',
+  )
 
   function startEdit() {
     setDraftHot(installation?.hot_water ?? '')
@@ -103,7 +104,7 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
           <span className="text-xs text-gray-400">{open ? '▼' : '▶'}</span>
           Installations
         </button>
-        {open && !loading && !editing && (
+        {open && !loading && !loadError && !editing && (
           <button
             onClick={startEdit}
             className={buttonClass()}
@@ -116,6 +117,8 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
       {open && (
         loading ? (
           <p className="text-sm text-gray-400 p-6">Chargement…</p>
+        ) : loadError ? (
+          <p className="text-sm text-red-500 p-6">Impossible de charger les installations : {loadError}</p>
         ) : (
           <div className="p-6 space-y-4">
             {/* Eau chaude / Chauffage */}

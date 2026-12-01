@@ -29,6 +29,31 @@ function todayStr(): string {
 type SortKey = 'title' | 'apartmentNumber' | 'tenantName' | 'owner' | 'dueDate'
 type SortDir = 'asc' | 'desc'
 
+function SortBtn({
+  col,
+  label,
+  sortKey,
+  sortDir,
+  onToggle,
+}: {
+  col: SortKey
+  label: string
+  sortKey: SortKey
+  sortDir: SortDir
+  onToggle: (col: SortKey) => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(col)}
+      className="flex items-center gap-1 hover:text-gray-900 transition-colors"
+    >
+      {label}
+      {sortKey === col ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ' ↕'}
+    </button>
+  )
+}
+
 export default function AdminActionsTable({ actions }: { actions: AdminAction[] }) {
   const [sortKey, setSortKey] = useState<SortKey>('dueDate')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
@@ -61,19 +86,6 @@ export default function AdminActionsTable({ actions }: { actions: AdminAction[] 
     }
   }
 
-  function SortBtn({ col, label }: { col: SortKey; label: string }) {
-    return (
-      <button
-        type="button"
-        onClick={() => toggleSort(col)}
-        className="flex items-center gap-1 hover:text-gray-900 transition-colors"
-      >
-        {label}
-        {sortKey === col ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ' ↕'}
-      </button>
-    )
-  }
-
   return (
     <div className="space-y-4">
       {sorted.length === 0 ? (
@@ -83,11 +95,11 @@ export default function AdminActionsTable({ actions }: { actions: AdminAction[] 
           <table className="w-full text-sm" style={{ minWidth: 720 }}>
             <thead>
               <tr className="text-xs font-semibold text-gray-400 uppercase tracking-wider border-b border-gray-50">
-                <th className="text-left px-4 py-3"><SortBtn col="title" label="Titre" /></th>
-                <th className="text-left px-4 py-3"><SortBtn col="apartmentNumber" label="Appartement" /></th>
-                <th className="text-left px-4 py-3"><SortBtn col="tenantName" label="Locataire / candidat" /></th>
-                <th className="text-left px-4 py-3"><SortBtn col="owner" label="Owner" /></th>
-                <th className="text-left px-4 py-3"><SortBtn col="dueDate" label="Date limite" /></th>
+                <th className="text-left px-4 py-3"><SortBtn col="title" label="Titre" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
+                <th className="text-left px-4 py-3"><SortBtn col="apartmentNumber" label="Appartement" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
+                <th className="text-left px-4 py-3"><SortBtn col="tenantName" label="Locataire / candidat" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
+                <th className="text-left px-4 py-3"><SortBtn col="owner" label="Owner" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
+                <th className="text-left px-4 py-3"><SortBtn col="dueDate" label="Date limite" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">

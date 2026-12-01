@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { usePathname } from 'next/navigation'
+import Link from 'next/link'
 import type { SessionRole } from '@/lib/session'
 
 const ALL_NAV_LINKS = [
@@ -23,9 +24,9 @@ export default function AdminNavbar({ role }: { role: SessionRole }) {
     <header className="bg-white text-gray-900 border-b border-gray-100 sticky top-0 z-50 print:hidden">
       <div className="px-4 sm:px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-6">
-          <a href="/" className="font-bold text-sm tracking-wide whitespace-nowrap">
+          <Link href="/" className="font-bold text-sm tracking-wide whitespace-nowrap">
             Location Moulinet
-          </a>
+          </Link>
           {/* Desktop nav */}
           <nav className="hidden md:flex gap-5 text-sm">
             {navLinks.map(link => (

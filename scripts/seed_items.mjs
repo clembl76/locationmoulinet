@@ -8,6 +8,7 @@ import { readFileSync } from 'fs'
 import { createClient } from '@supabase/supabase-js'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
+import { toRoom } from '../lib/rooms.ts' // Node ≥ 23.6
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -55,23 +56,12 @@ function parsePrice(val) {
   return isNaN(n) ? null : n
 }
 
-const ROOM_MAP = {
-  'Autres': 'Autres',
-  'Autres frais': 'Autres frais',
-  'Bureau': 'Bureau',
-  'Chambre': 'Chambre',
-  'Cuisine': 'Cuisine',
-  'Indifférent': 'Indifférent',
-  'Salle de bains': 'Salle de bains',
-  'Salon': 'Salon',
-}
-
 const csvContent = readFileSync(resolve(__dirname, 'items.csv'), 'utf-8')
 const rows = parseCsv(csvContent)
 
 const items = rows.map(r => ({
   category: r['Type'],
-  default_room: ROOM_MAP[r['Pièce']] ?? 'Autres',
+  default_room: toRoom(r['Pièce']),
   name: r['Item'],
   reference_url: r['Référence prix'] || null,
   unit_price: parsePrice(r['Prix unitaire €']),

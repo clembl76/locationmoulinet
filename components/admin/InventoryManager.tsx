@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useTransition } from 'react'
+import { useKeyedLoad } from '@/lib/useKeyedLoad'
 import { useRouter } from 'next/navigation'
 import type { ApartmentForInventory } from '@/lib/adminData'
 import type { ItemRow, InventoryRow } from '@/app/admin/inventory/actions'
@@ -18,10 +19,7 @@ import ApartmentSummaryPanel from '@/components/admin/ApartmentSummaryPanel'
 import ApartmentKeysPanel from '@/components/admin/ApartmentKeysPanel'
 import ApartmentInstallationPanel from '@/components/admin/ApartmentInstallationPanel'
 import { buttonClass } from '@/lib/buttonStyles'
-
-const ROOMS: string[] = [
-  'Partout', 'Parties communes', 'Cave', 'Chambre', 'Couloir', 'Cuisine', 'Salle de bains', 'Salon', 'Toilettes',
-]
+import { ROOMS, toRoom, type Room } from '@/lib/rooms'
 
 const CONDITIONS: string[] = ['Neuf', 'Bon état', "État d'usage", 'Mauvais état']
 
@@ -39,7 +37,7 @@ function InventoryItemRow({
   onDelete: (id: string) => Promise<void>
 }) {
   const [qty, setQty] = useState(row.quantity)
-  const [room, setRoom] = useState(row.room)
+  const [room, setRoom] = useState<string>(toRoom(row.room))
   const [condition, setCondition] = useState(row.condition ?? '')
   const [notes, setNotes] = useState(row.notes ?? '')
   const [saving, setSaving] = useState(false)
@@ -139,23 +137,24 @@ function AddItemForm({
   onItemCreated,
 }: {
   items: ItemRow[]
-  onAdd: (itemId: string, room: string, qty: number, condition: string | null, notes: string | null) => Promise<void>
+  onAdd: (itemId: string, room: string, qty: number, condition: string | null, notes: string | null) => Promise<string | null>
   onCancel: () => void
   onItemCreated: (item: ItemRow) => void
 }) {
   const [search, setSearch] = useState('')
   const [itemId, setItemId] = useState(items[0]?.id ?? '')
-  const [room, setRoom] = useState('Chambre')
+  const [room, setRoom] = useState<string>(items[0] ? toRoom(items[0].default_room) : 'Chambre')
   const [qty, setQty] = useState(1)
   const [condition, setCondition] = useState('Bon état')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
+  const [addError, setAddError] = useState('')
 
   // Création à la volée
   const [showCreate, setShowCreate] = useState(false)
   const [newName, setNewName] = useState('')
   const [newCategory, setNewCategory] = useState('Meuble ou objet')
-  const [newRoom, setNewRoom] = useState('Chambre')
+  const [newRoom, setNewRoom] = useState<string>('Chambre' satisfies Room)
   const [newPrice, setNewPrice] = useState('')
   const [newLabor, setNewLabor] = useState('')
   const [newRef, setNewRef] = useState('')
@@ -167,14 +166,18 @@ function AddItemForm({
     : items
   const selected = items.find(i => i.id === itemId)
 
-  useEffect(() => {
-    if (selected) setRoom(selected.default_room)
-  }, [itemId, selected])
+  const [prevItemId, setPrevItemId] = useState(itemId)
+  if (itemId !== prevItemId) {
+    setPrevItemId(itemId)
+    if (selected) setRoom(toRoom(selected.default_room))
+  }
 
   async function handleAdd() {
     if (!itemId) return
     setSaving(true)
-    await onAdd(itemId, room, qty, condition || null, notes || null)
+    setAddError('')
+    const error = await onAdd(itemId, room, qty, condition || null, notes || null)
+    if (error) setAddError(error)
     setSaving(false)
   }
 
@@ -194,7 +197,7 @@ function AddItemForm({
     if (!result.ok) { setCreateError(result.error); return }
     onItemCreated(result.item)
     setItemId(result.item.id)
-    setRoom(result.item.default_room)
+    setRoom(toRoom(result.item.default_room))
     setSearch(result.item.name)
     setShowCreate(false)
     setNewName(''); setNewCategory('Meuble ou objet'); setNewRoom('Chambre')
@@ -278,7 +281,7 @@ function AddItemForm({
                     onChange={e => setNewPrice(e.target.value)} className={inputCls + ' w-full'} />
                 </div>
                 <div>
-                  <label className="block text-xs text-gray-500 mb-1">Main d'œuvre (€)</label>
+                  <label className="block text-xs text-gray-500 mb-1">Main d{"'"}œuvre (€)</label>
                   <input type="number" min={0} step={0.01} value={newLabor}
                     onChange={e => setNewLabor(e.target.value)} className={inputCls + ' w-full'} />
                 </div>
@@ -297,9 +300,9 @@ function AddItemForm({
           {selected && !showCreate && (
             <div className="flex flex-wrap gap-4 text-xs text-gray-500 bg-white rounded-lg px-3 py-2 border border-gray-100">
               <span><strong>Catégorie :</strong> {selected.category}</span>
-              <span><strong>Pièce par défaut :</strong> {selected.default_room}</span>
+              <span><strong>Pièce par défaut :</strong> {toRoom(selected.default_room)}</span>
               {selected.unit_price != null && <span><strong>Prix unitaire :</strong> {selected.unit_price} €</span>}
-              {selected.labor_cost != null && <span><strong>Main d'œuvre :</strong> {selected.labor_cost} €</span>}
+              {selected.labor_cost != null && <span><strong>Main d{"'"}œuvre :</strong> {selected.labor_cost} €</span>}
               {selected.reference_url && (
                 <a href={selected.reference_url} target="_blank" rel="noopener noreferrer"
                   className="text-teal hover:underline">Référence →</a>
@@ -327,6 +330,8 @@ function AddItemForm({
             <input type="text" value={notes} placeholder="Commentaire libre…"
               onChange={e => setNotes(e.target.value)} className={inputCls + ' w-full'} />
           </div>
+
+          {addError && <p className="text-xs text-red-500">Ajout impossible : {addError}</p>}
 
           <div className="flex gap-2">
             <button onClick={handleAdd} disabled={saving || !itemId}
@@ -359,7 +364,7 @@ export default function InventoryManager({
   )
   const [inventory, setInventory] = useState<InventoryRow[]>([])
   const [allItems, setAllItems] = useState<ItemRow[]>([])
-  const [loading, setLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [showAddForm, setShowAddForm] = useState(false)
   const [inventoryOpen, setInventoryOpen] = useState(true)
   const [filterRoom, setFilterRoom] = useState('')
@@ -375,27 +380,17 @@ export default function InventoryManager({
     getAllItemsAction().then(setAllItems).catch(() => {})
   }, [])
 
-  // Charger l'inventaire si un appartement est pré-sélectionné via URL
-  useEffect(() => {
-    if (!initialAptId) return
-    setLoading(true)
-    getInventoryForApartmentAction(initialAptId).then(rows => {
-      setInventory(rows)
-      setLoading(false)
-    }).catch(() => setLoading(false))
-  }, [initialAptId])
+  // Charger l'inventaire de l'appartement sélectionné (URL ou liste)
+  const { loading, error: loadError } = useKeyedLoad(
+    aptId, () => getInventoryForApartmentAction(aptId), setInventory, 'Inventaire',
+  )
 
   function selectApartment(id: string) {
     setAptId(id)
     setSelectedApt(apartments.find(a => a.apartment_id === id) ?? null)
     setShowAddForm(false)
     setFillError('')
-    if (!id) { setInventory([]); return }
-    setLoading(true)
-    getInventoryForApartmentAction(id).then(rows => {
-      setInventory(rows)
-      setLoading(false)
-    })
+    if (!id) setInventory([])
   }
 
   async function handleFillDefault() {
@@ -426,13 +421,17 @@ export default function InventoryManager({
 
   async function handleAdd(itemId: string, room: string, qty: number, condition: string | null, notes: string | null) {
     const result = await addInventoryItemAction(aptId, itemId, room, qty, condition, notes)
-    if (result.ok) {
-      setShowAddForm(false)
-      setLoading(true)
-      const rows = await getInventoryForApartmentAction(aptId)
-      setInventory(rows)
-      setLoading(false)
+    if (!result.ok) {
+      const message = result.error ?? 'Erreur inconnue'
+      console.error('Inventaire : ajout refusé', { aptId, itemId, room }, message)
+      return message
     }
+    setShowAddForm(false)
+    setRefreshing(true)
+    const rows = await getInventoryForApartmentAction(aptId)
+    setInventory(rows)
+    setRefreshing(false)
+    return null
   }
 
   // Filtrer puis grouper par pièce
@@ -524,7 +523,7 @@ export default function InventoryManager({
                 </span>
               )}
             </button>
-            {inventoryOpen && (
+            {inventoryOpen && !loadError && (
               <button
                 onClick={() => setShowAddForm(v => !v)}
                 className={buttonClass()}
@@ -535,7 +534,7 @@ export default function InventoryManager({
           </div>
 
           {/* Barre de filtres */}
-          {inventoryOpen && inventory.length > 0 && (
+          {inventoryOpen && !loadError && inventory.length > 0 && (
             <div className="px-6 py-3 border-b border-gray-100 flex flex-wrap gap-2 bg-gray-50/50">
               <input
                 type="text"
@@ -571,8 +570,10 @@ export default function InventoryManager({
             </div>
           )}
 
-          {inventoryOpen && (loading ? (
+          {inventoryOpen && (loading || refreshing ? (
             <p className="text-sm text-gray-400 p-6">Chargement…</p>
+          ) : loadError ? (
+            <p className="text-sm text-red-500 p-6">Impossible de charger l{"'"}inventaire : {loadError}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm" style={{ minWidth: 700 }}>
@@ -599,7 +600,7 @@ export default function InventoryManager({
                   {inventory.length === 0 && !showAddForm ? (
                     <tr>
                       <td colSpan={6} className="px-4 py-8 text-center text-sm text-gray-400 italic">
-                        Aucun item dans l'inventaire. Cliquez sur "+ Ajouter un item".
+                        Aucun item dans l{"'"}inventaire. Cliquez sur {'"+ Ajouter un item"'}.
                       </td>
                     </tr>
                   ) : (

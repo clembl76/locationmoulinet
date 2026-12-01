@@ -184,3 +184,17 @@ describe('ApartmentKeysPanel — suppression', () => {
     expect(screen.getByText('Aucune clé')).toBeInTheDocument()
   })
 })
+
+describe('ApartmentKeysPanel — échec du chargement', () => {
+  it('affiche et journalise l’erreur', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockGetKeys.mockRejectedValue(new Error('réseau coupé'))
+    mockGetKeyTypes.mockResolvedValue([])
+    render(<ApartmentKeysPanel apartmentId="apt-1" />)
+    expect(await screen.findByText(/Impossible de charger les clés.*réseau coupé/)).toBeInTheDocument()
+    expect(screen.queryByText('Chargement…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ Ajouter' })).not.toBeInTheDocument()
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
+  })
+})

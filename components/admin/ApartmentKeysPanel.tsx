@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useTransition } from 'react'
+import { useState, useTransition } from 'react'
+import { useKeyedLoad } from '@/lib/useKeyedLoad'
 import {
   getApartmentKeysAction,
   getKeyTypesAction,
@@ -36,7 +37,6 @@ export default function ApartmentKeysPanel({ apartmentId }: { apartmentId: strin
   const [open, setOpen] = useState(true)
   const [keys, setKeys] = useState<EdlKey[]>([])
   const [keyTypes, setKeyTypes] = useState<string[]>([])
-  const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [selectedType, setSelectedType] = useState('')
   const [quantity, setQuantity] = useState(1)
@@ -44,18 +44,16 @@ export default function ApartmentKeysPanel({ apartmentId }: { apartmentId: strin
   const [error, setError] = useState('')
   const [, startTransition] = useTransition()
 
-  useEffect(() => {
-    setLoading(true)
-    Promise.all([
-      getApartmentKeysAction(apartmentId),
-      getKeyTypesAction(),
-    ]).then(([k, kt]) => {
+  const { loading, error: loadError } = useKeyedLoad(
+    apartmentId,
+    () => Promise.all([getApartmentKeysAction(apartmentId), getKeyTypesAction()]),
+    ([k, kt]) => {
       setKeys(k)
       setKeyTypes(kt)
       if (kt.length > 0) setSelectedType(kt[0])
-      setLoading(false)
-    })
-  }, [apartmentId])
+    },
+    "Clés de l'appartement",
+  )
 
   async function handleAdd() {
     if (!selectedType) return
@@ -95,7 +93,7 @@ export default function ApartmentKeysPanel({ apartmentId }: { apartmentId: strin
             </span>
           )}
         </button>
-        {open && (
+        {open && !loadError && (
           <button
             onClick={() => setShowForm(v => !v)}
             className={buttonClass()}
@@ -108,6 +106,8 @@ export default function ApartmentKeysPanel({ apartmentId }: { apartmentId: strin
       {open && (
         loading ? (
           <p className="text-sm text-gray-400 p-6">Chargement…</p>
+        ) : loadError ? (
+          <p className="text-sm text-red-500 p-6">Impossible de charger les clés : {loadError}</p>
         ) : (
           <div className="p-6 space-y-4">
             {showForm && (
