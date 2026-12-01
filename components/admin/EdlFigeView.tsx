@@ -134,10 +134,22 @@ function ChargesSection({
   const defaultText = chargesType === 'forfait' ? 'Charges au forfait, aucun relevé des compteurs.' : ''
   const [draft, setDraft] = useState(installation?.meter_readings ?? defaultText)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   async function handleBlur() {
     setSaving(true)
-    await updateChargesTypeAction(apartmentId, chargesType, draft.trim() || null)
+    setSaveError('')
+    let message = ''
+    try {
+      const result = await updateChargesTypeAction(apartmentId, chargesType, draft.trim() || null)
+      if (!result.ok) message = result.error
+    } catch (e) {
+      message = e instanceof Error ? e.message : 'Erreur inconnue'
+    }
+    if (message) {
+      console.error('État des lieux : échec de l\'enregistrement du relevé', apartmentId, message)
+      setSaveError(message)
+    }
     setSaving(false)
   }
 
@@ -145,6 +157,7 @@ function ChargesSection({
     <div className="border-t border-gray-100 pt-3">
       <span className="text-gray-400 text-sm">Relevé des consommations</span>
       {saving && <span className="text-xs text-gray-400 ml-2">Enregistrement…</span>}
+      {saveError && <span role="alert" className="text-xs text-red-500 ml-2 print:hidden">Enregistrement impossible : {saveError}</span>}
       <textarea
         value={draft}
         onChange={e => setDraft(e.target.value)}

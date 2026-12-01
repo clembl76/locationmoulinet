@@ -157,7 +157,9 @@ Vérifier : tous les champs soumis sont présents, pas de `null` inattendu.
 > Consulter `BUSINESS_RULES.md` pour le détail des règles métier.
 
 ### Accès base de données
-- `run_sql` RPC (clé anon) = lecture seule — toute écriture via anon → 🔴 Critique
+- `run_sql` RPC : réservée à `service_role`, côté serveur — exécutable par `PUBLIC`, `anon` ou `authenticated` → 🔴 Critique
+- Valeur interpolée dans une requête sans le gabarit `sql` et les fonctions de `lib/sqlSafe.ts` → 🔴 Critique
+- Server action ou route d'API d'administration sans vérification de session via `lib/auth.ts` → 🔴 Critique
 - `createAdminClient()` (service role) requis pour INSERT / UPDATE / DELETE
 - Enums PostgreSQL sans cast `::text` dans les requêtes → 🔴 Critique (erreur runtime garantie)
 - `ORDER BY` directement dans un `UNION`/`UNION ALL` sans sous-requête → 🔴 Critique (erreur PostgreSQL runtime : "invalid UNION/INTERSECT/EXCEPT ORDER BY clause") — toujours wrapper dans `SELECT * FROM (...) sub ORDER BY sub.col`

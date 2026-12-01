@@ -23,8 +23,8 @@ const baseInstallation = {
 describe('ApartmentInstallationPanel — affichage', () => {
   beforeEach(() => {
     mockGetInstallation.mockResolvedValue(baseInstallation)
-    mockUpdate.mockResolvedValue(undefined)
-    mockUpdateCharges.mockResolvedValue(undefined)
+    mockUpdate.mockResolvedValue({ ok: true })
+    mockUpdateCharges.mockResolvedValue({ ok: true })
   })
 
   it('affiche les installations eau chaude et chauffage', async () => {
@@ -88,7 +88,7 @@ describe('ApartmentInstallationPanel — collapse', () => {
 describe('ApartmentInstallationPanel — édition', () => {
   beforeEach(() => {
     mockGetInstallation.mockResolvedValue(baseInstallation)
-    mockUpdate.mockResolvedValue(undefined)
+    mockUpdate.mockResolvedValue({ ok: true })
   })
 
   it("ouvre le formulaire d'édition au clic sur Modifier", async () => {
@@ -157,7 +157,7 @@ describe('ApartmentInstallationPanel — édition', () => {
 describe('ApartmentInstallationPanel — toggle charges', () => {
   beforeEach(() => {
     mockGetInstallation.mockResolvedValue(baseInstallation)
-    mockUpdateCharges.mockResolvedValue(undefined)
+    mockUpdateCharges.mockResolvedValue({ ok: true })
   })
 
   it('affiche le toggle Charges au forfait / Relevé des compteurs', async () => {
@@ -219,5 +219,71 @@ describe('ApartmentInstallationPanel — échec du chargement', () => {
     expect(screen.queryByRole('button', { name: /Ajouter|Modifier/ })).not.toBeInTheDocument()
     expect(log).toHaveBeenCalled()
     log.mockRestore()
+  })
+})
+
+describe('ApartmentInstallationPanel — enregistrement refusé', () => {
+  beforeEach(() => {
+    mockUpdate.mockReset()
+    mockUpdateCharges.mockReset()
+    mockGetInstallation.mockResolvedValue(baseInstallation)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  async function saveHotWater() {
+    const user = userEvent.setup()
+    render(<ApartmentInstallationPanel apartmentId="apt-1" />)
+    await user.click(await screen.findByRole('button', { name: 'Modifier' }))
+    const input = screen.getByDisplayValue('Électrique')
+    await user.clear(input)
+    await user.type(input, 'Solaire')
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+    return user
+  }
+
+  it('affiche le refus et conserve la saisie', async () => {
+    mockUpdate.mockResolvedValue({ ok: false, error: 'refus de la base' })
+    await saveHotWater()
+    expect(await screen.findByText('Enregistrement impossible : refus de la base')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Solaire')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeEnabled()
+    expect(console.error).toHaveBeenCalled()
+  })
+
+  it('gère un appel qui échoue (réseau)', async () => {
+    mockUpdate.mockRejectedValue(new Error('réseau coupé'))
+    await saveHotWater()
+    expect(await screen.findByText('Enregistrement impossible : réseau coupé')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeEnabled()
+  })
+
+  it('efface le message après un nouvel essai réussi', async () => {
+    mockUpdate.mockResolvedValueOnce({ ok: false, error: 'refus de la base' }).mockResolvedValue({ ok: true })
+    const user = await saveHotWater()
+    await screen.findByText(/Enregistrement impossible/)
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+    expect(await screen.findByText('Solaire')).toBeInTheDocument()
+    expect(screen.queryByText(/Enregistrement impossible/)).not.toBeInTheDocument()
+  })
+
+  it('revient au mode de charges précédent si le changement est refusé', async () => {
+    mockUpdateCharges.mockResolvedValue({ ok: false, error: 'refus de la base' })
+    const user = userEvent.setup()
+    render(<ApartmentInstallationPanel apartmentId="apt-1" />)
+    await user.click(await screen.findByRole('button', { name: 'Relevé des compteurs' }))
+    expect(await screen.findByText('Enregistrement impossible : refus de la base')).toBeInTheDocument()
+    expect(document.querySelector('textarea')).not.toBeInTheDocument()
+  })
+
+  it('conserve le relevé saisi si son enregistrement est refusé', async () => {
+    mockGetInstallation.mockResolvedValue({ ...baseInstallation, charges_type: 'compteurs', meter_readings: 'Relevé initial' })
+    mockUpdateCharges.mockResolvedValue({ ok: false, error: 'refus de la base' })
+    const user = userEvent.setup()
+    render(<ApartmentInstallationPanel apartmentId="apt-1" />)
+    const area = await screen.findByDisplayValue('Relevé initial')
+    await user.type(area, ' modifié')
+    await user.tab()
+    expect(await screen.findByText('Enregistrement impossible : refus de la base')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Relevé initial modifié')).toBeInTheDocument()
   })
 })
