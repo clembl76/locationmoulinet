@@ -102,3 +102,25 @@ describe('ApartmentCard — indisponibilité temporaire', () => {
     await flush()
   })
 })
+
+describe('ApartmentCard — panne de Drive (liste des photos en 502)', () => {
+  const answer = (init: { json: () => Promise<unknown> }) =>
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, status: 502, ...init } as Response)))
+
+  it('garde le visuel de repli quand la liste répond 502 avec { photos: [] }', async () => {
+    answer({ json: () => Promise.resolve({ photos: [] }) })
+    const { container } = render(<ApartmentCard apartment={baseApartment} />)
+
+    await waitFor(() => expect(container.querySelector('.animate-pulse')).toBeNull())
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(container.querySelector('svg.text-teal')).toBeInTheDocument()
+  })
+
+  it('garde le visuel de repli quand la réponse 502 n\'est pas du JSON', async () => {
+    answer({ json: () => Promise.reject(new SyntaxError('Unexpected token <')) })
+    const { container } = render(<ApartmentCard apartment={baseApartment} />)
+
+    await waitFor(() => expect(container.querySelector('.animate-pulse')).toBeNull())
+    expect(container.querySelector('svg.text-teal')).toBeInTheDocument()
+  })
+})

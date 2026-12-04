@@ -114,3 +114,36 @@ describe('ApartmentDetail — indisponibilité temporaire', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled())
   })
 })
+
+describe('ApartmentDetail — panne de Drive (listes en 502)', () => {
+  const respond = (photos: Response | Promise<Response>, videos: Response | Promise<Response>) =>
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(url.startsWith('/api/photos/') ? photos : videos)))
+  const failed = (body: unknown) => ({ ok: false, status: 502, json: () => Promise.resolve(body) }) as Response
+  const galleryPlaceholder = (container: HTMLElement) => container.querySelector('[class*="h-[480px]"]')
+
+  it('affiche le visuel de repli quand les deux listes répondent 502', async () => {
+    respond(failed({ photos: [] }), failed({ videos: [] }))
+    const { container } = render(<ApartmentDetail apartment={apartment} />)
+
+    await waitFor(() => expect(galleryPlaceholder(container)).not.toHaveClass('animate-pulse'))
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(container.querySelector('video')).toBeNull()
+  })
+
+  it('affiche le visuel de repli quand les réponses 502 ne sont pas du JSON', async () => {
+    const notJson = { ok: false, status: 502, json: () => Promise.reject(new SyntaxError('Unexpected token <')) } as Response
+    respond(notJson, notJson)
+    const { container } = render(<ApartmentDetail apartment={apartment} />)
+
+    await waitFor(() => expect(galleryPlaceholder(container)).not.toHaveClass('animate-pulse'))
+    expect(container.querySelector('video')).toBeNull()
+  })
+
+  it('garde les vidéos quand seule la liste des photos est en panne', async () => {
+    const videos = { ok: true, status: 200, json: () => Promise.resolve({ videos: [{ id: 'video-du-site', name: 'a.mp4', src: '/api/videos/stream/video-du-site', mimeType: 'video/mp4' }] }) } as Response
+    respond(failed({ photos: [] }), videos)
+    const { container } = render(<ApartmentDetail apartment={apartment} />)
+
+    await waitFor(() => expect(container.querySelector('video')).toHaveAttribute('src', '/api/videos/stream/video-du-site'))
+  })
+})
