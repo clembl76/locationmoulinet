@@ -28,6 +28,7 @@ beforeEach(() => {
   vi.stubEnv('GDRIVE_PHOTOS_FOLDER_ID', 'racine-photos')
   vi.stubEnv('GDRIVE_VIDEOS_FOLDER_ID', 'racine-videos')
   vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
 afterEach(() => {
@@ -52,6 +53,37 @@ describe.each(routes)('GET /api/$kind/[number]', ({ kind, GET, mimeType, src }) 
     await GET(request, context('a'.repeat(5000)))
 
     expect(vi.mocked(console.warn).mock.calls[0][0].length).toBeLessThan(200)
+  })
+
+  it.each([
+    ['la liste des sous-dossiers', () => list.mockRejectedValue(new Error('Backend Error')), 'Backend Error'],
+    ['la liste des fichiers', () => list.mockResolvedValueOnce({ data: { files: [{ id: 'sous-dossier-01', name: 'Lot-01' }] } })
+      .mockRejectedValueOnce(new Error('Rate Limit Exceeded')), 'Rate Limit Exceeded'],
+  ])('répond 502 avec une liste vide, sans mise en cache, quand Drive échoue sur %s', async (_label, arrange, logged) => {
+    arrange()
+
+    const res = await GET(request, context('1'))
+
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ [kind]: [] })
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('[drive] liste des'))
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(logged))
+  })
+
+  it.each([
+    ['sans sous-dossier pour cet appartement', () => list.mockResolvedValueOnce({ data: { files: [{ id: 'autre', name: 'Lot-02' }] } })],
+    ['sans dossier du tout', () => list.mockResolvedValueOnce({ data: {} })],
+    ['avec un dossier sans média', () => list.mockResolvedValueOnce({ data: { files: [{ id: 'vide', name: 'Lot-01' }] } })
+      .mockResolvedValueOnce({ data: { files: [] } })],
+  ])('reste en 200 avec une liste vide pour un appartement %s', async (_label, arrange) => {
+    arrange()
+
+    const res = await GET(request, context('1'))
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ [kind]: [] })
+    expect(console.error).not.toHaveBeenCalled()
   })
 
   it('sert la liste d\'un numéro valide', async () => {

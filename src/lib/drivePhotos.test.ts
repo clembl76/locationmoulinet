@@ -105,13 +105,50 @@ describe('streamFileWithAuth', () => {
     }
   })
 
-  it('répond 404 et journalise quand le téléchargement échoue', async () => {
-    fetchMock.mockResolvedValue(new Response('', { status: 500 }))
+  it('répond 404 quand Drive ne trouve plus le fichier, et le journalise', async () => {
+    fetchMock.mockResolvedValue(new Response('', { status: 404 }))
 
     const res = await drivePhotos.streamFileWithAuth('photo-du-site', false)
 
     expect(res.status).toBe(404)
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('"photo-du-site"'))
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('photo "photo-du-site"'))
+  })
+
+  it.each([429, 500, 503])('répond 502 sans mise en cache quand Drive répond %i au téléchargement', async status => {
+    fetchMock.mockResolvedValue(new Response('', { status }))
+
+    const res = await drivePhotos.streamFileWithAuth('photo-du-site', false)
+
+    expect(res.status).toBe(502)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(`Drive a répondu ${status}`))
+  })
+
+  it.each([false, true])('répond 502 et journalise une coupure réseau (vignette : %s)', async isThumb => {
+    fetchMock.mockRejectedValue(new TypeError('fetch failed'))
+
+    const res = await drivePhotos.streamFileWithAuth('photo-du-site', isThumb)
+
+    expect(res.status).toBe(502)
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('fetch failed'))
+  })
+
+  it('répond 502 si le jeton ne peut pas être obtenu après le contrôle', async () => {
+    getAccessToken.mockRejectedValue(new Error('invalid_grant'))
+
+    const res = await drivePhotos.streamFileWithAuth('photo-du-site', true)
+
+    expect(res.status).toBe(502)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('invalid_grant'))
+  })
+
+  it('ne journalise jamais le jeton', async () => {
+    fetchMock.mockRejectedValue(new TypeError('fetch failed'))
+    await drivePhotos.streamFileWithAuth('photo-du-site', true)
+
+    const logged = [...vi.mocked(console.warn).mock.calls, ...vi.mocked(console.error).mock.calls].flat().join(' ')
+    expect(logged).not.toContain('jeton')
   })
 })
 
@@ -149,10 +186,47 @@ describe('listes de médias du site vitrine', () => {
     expect(list).not.toHaveBeenCalled()
   })
 
-  it('journalise l\'échec de la liste des sous-dossiers', async () => {
-    list.mockRejectedValue(new Error('Backend Error'))
+  it('renvoie une liste vide, sans erreur, pour un dossier sans média', async () => {
+    list.mockResolvedValueOnce(subfolders).mockResolvedValueOnce({ data: {} })
 
     expect(await drivePhotos.getPhotosForApartment('1')).toEqual([])
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('Backend Error'))
+  })
+
+  it.each([
+    ['photos', (d: typeof drivePhotos) => d.getPhotosForApartment('1')],
+    ['vidéos', (d: typeof drivePhotos) => d.getVideosForApartment('1')],
+  ])('propage une panne Drive à la liste des sous-dossiers (%s), au lieu d\'une liste vide', async (_kind, call) => {
+    list.mockRejectedValue(new Error('Backend Error'))
+
+    await expect(call(drivePhotos)).rejects.toThrow('Backend Error')
+  })
+
+  it.each([
+    ['photos', (d: typeof drivePhotos) => d.getPhotosForApartment('1')],
+    ['vidéos', (d: typeof drivePhotos) => d.getVideosForApartment('1')],
+  ])('propage une panne Drive à la liste des fichiers (%s)', async (_kind, call) => {
+    list.mockResolvedValueOnce({ data: { files: [{ id: 'photos-lot-01', name: '1' }] } })
+      .mockRejectedValueOnce(new Error('Rate Limit Exceeded'))
+
+    await expect(call(drivePhotos)).rejects.toThrow('Rate Limit Exceeded')
+  })
+
+  it.each([
+    ['1', 'Lot-01', true],
+    ['7', 'Lot-07', true],
+    ['7', 'lot-07 studio', true],
+    ['7', 'Lot-07/Photos', true],
+    ['12', '12', true],
+    ['7', 'Lot-17', false],
+    ['7', 'Lot-070', false],
+    ['7', 'Lot-7', false],
+    ['7', 'Cave', false],
+  ])('rapproche l\'appartement %s du dossier « %s » : %s', async (number, folderName, expected) => {
+    list.mockResolvedValueOnce({ data: { files: [{ id: 'dossier-trouve', name: folderName }] } })
+      .mockResolvedValueOnce({ data: { files: [] } })
+
+    await drivePhotos.getPhotosForApartment(number)
+
+    expect(list).toHaveBeenCalledTimes(expected ? 2 : 1)
   })
 })

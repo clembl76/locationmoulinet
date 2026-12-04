@@ -120,12 +120,50 @@ describe('route vidéo — diffusion', () => {
     expect(get).toHaveBeenCalledTimes(3) // 2 × le fichier + 1 × son dossier
   })
 
-  it('répond 404 et journalise quand le téléchargement échoue', async () => {
-    fetchMock.mockImplementation(async () => new Response('', { status: 500 }))
+  it('utilise les valeurs par défaut quand Drive ne donne ni type ni taille', async () => {
+    fetchMock.mockImplementation(async () => new Response(null))
+
+    const res = await video('video-sans-type')
+
+    expect(res.headers.get('content-type')).toBe('video/mp4')
+    expect(res.headers.has('content-length')).toBe(false)
+  })
+
+  it('répond 404 quand Drive ne trouve plus la vidéo, et le journalise', async () => {
+    fetchMock.mockImplementation(async () => new Response('', { status: 404 }))
 
     const res = await video('video-du-site')
 
     expect(res.status).toBe(404)
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('statut 500'))
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('vidéo "video-du-site"'))
+  })
+
+  it.each([429, 500, 503])('répond 502 sans mise en cache quand Drive répond %i', async status => {
+    fetchMock.mockImplementation(async () => new Response('', { status }))
+
+    const res = await video('video-du-site', 'bytes=0-1')
+
+    expect(res.status).toBe(502)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(`Drive a répondu ${status}`))
+  })
+
+  it('répond 502 et journalise une coupure réseau, sans lever d\'exception', async () => {
+    fetchMock.mockRejectedValue(new TypeError('fetch failed'))
+
+    const res = await video('video-du-site')
+
+    expect(res.status).toBe(502)
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('fetch failed'))
+  })
+
+  it('répond 416 avec le Content-Range de Drive pour une plage hors limites', async () => {
+    fetchMock.mockImplementation(async () => new Response('', { status: 416, headers: { 'content-range': 'bytes */2048' } }))
+
+    const res = await video('video-du-site', 'bytes=9999-')
+
+    expect(res.status).toBe(416)
+    expect(res.headers.get('content-range')).toBe('bytes */2048')
+    expect(res.headers.has('cache-control')).toBe(false)
   })
 })

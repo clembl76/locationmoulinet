@@ -5,7 +5,7 @@ export const PHOTOS_ROOT = 'racine-photos'
 export const VIDEOS_ROOT = 'racine-videos'
 
 type FakeFile = {
-  mimeType: string
+  mimeType?: string
   parents?: string[]
   trashed?: boolean
   size?: string
@@ -29,6 +29,7 @@ export const DRIVE_TREE: Record<string, FakeFile> = {
 
   'videos-lot-01': { mimeType: FOLDER, parents: [VIDEOS_ROOT] },
   'video-du-site': { mimeType: 'video/quicktime', parents: ['videos-lot-01'], size: '2048' },
+  'video-sans-type': { parents: ['videos-lot-01'] },
 
   'dossier-candidats': { mimeType: FOLDER, parents: ['mon-drive'] },
   'dossier-un-candidat': { mimeType: FOLDER, parents: ['dossier-candidats'] },

@@ -1,5 +1,6 @@
 import { google } from 'googleapis'
 import { authorizeDriveFile, errorMessage } from './driveAccess'
+import { downloadFromDrive } from './driveDownload'
 
 export type DrivePhoto = {
   id: string
@@ -38,15 +39,13 @@ async function getFolderForApartment(
   number: string,
   drive: ReturnType<typeof google.drive>
 ): Promise<string | null> {
+  // Pas de catch ici : une panne Drive remonte à la route, qui répond 502 (et non « aucun média »).
   const res = await drive.files.list({
     q: `'${folderId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
     fields: 'files(id, name)',
     pageSize: 100,
-  }).catch((error: unknown) => {
-    console.error(`[drive] liste des sous-dossiers impossible (dossier ${folderId}, appartement ${number}) : ${errorMessage(error)}`)
-    return null
   })
-  return res?.data.files?.find(f => matchesApartment(f.name ?? '', number))?.id ?? null
+  return res.data.files?.find(f => matchesApartment(f.name ?? '', number))?.id ?? null
 }
 
 export async function getPhotosForApartment(number: string): Promise<DrivePhoto[]> {
@@ -104,7 +103,7 @@ export async function streamFileWithAuth(fileId: string, isThumb: boolean): Prom
   })
   if (!access.ok) return access.response
 
-  const token = await auth.getAccessToken()
+  const getToken = async () => (await auth.getAccessToken()).token
 
   if (isThumb) {
     const { thumbnailLink } = access.file
@@ -113,7 +112,7 @@ export async function streamFileWithAuth(fileId: string, isThumb: boolean): Prom
     if (thumbnailLink) {
       try {
         const res = await fetch(thumbnailLink, {
-          headers: { Authorization: `Bearer ${token.token}` },
+          headers: { Authorization: `Bearer ${await getToken()}` },
         })
         if (res.ok) {
           const contentType = res.headers.get('content-type') ?? 'image/jpeg'
@@ -129,14 +128,14 @@ export async function streamFileWithAuth(fileId: string, isThumb: boolean): Prom
     // Fall through to full image
   }
 
-  const res = await fetch(
-    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
-    { headers: { Authorization: `Bearer ${token.token}` } }
-  )
-  if (!res.ok) {
-    console.error(`[drive] téléchargement de la photo ${JSON.stringify(fileId)} impossible (statut ${res.status})`)
-    return new Response('Not found', { status: 404 })
-  }
+  const download = await downloadFromDrive({
+    url: `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
+    getToken,
+    label: `photo ${JSON.stringify(fileId)}`,
+  })
+  if (!download.ok) return download.response
+
+  const res = download.upstream
   const contentType = res.headers.get('content-type') ?? 'image/jpeg'
   return new Response(res.body, {
     headers: { 'Content-Type': contentType, 'Cache-Control': 'public, max-age=31536000, immutable' },
