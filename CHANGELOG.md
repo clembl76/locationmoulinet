@@ -2,6 +2,9 @@
 
 ## [Non publié]
 
+### 2026-12-07 — Suppression d'un script d'import obsolète
+- `scripts/import_inventaires.py` supprimé : il alimentait des tables retirées par `20260721_drop_legacy_edl_tables.sql` (`check_in_elements`, `inventory_items`) et gardait sa propre liste de pièces
+
 ### 2026-12-04 — Loyers : abandon de Linxo, lecture de banking.transactions et état « partiel »
 - **⚠️ Migration à exécuter manuellement** dans l'éditeur SQL Supabase : `supabase/migrations/20261204_banking_read_access.sql` (lecture seule : `GRANT USAGE` sur le schéma `banking` et `SELECT` sur `transactions`, `accounts`, `rent_match_log` pour `service_role`). Sans elle, la page Paiements et la fiche appartement affichent « la base refuse l'accès au schéma banking »
 - **Page Paiements** : la liste vient de `banking.transactions` en lecture seule (date, libellé, notes, montant, devise, catégorie, compte), triée par date décroissante, limitée aux comptes de location `lbp-moulinet`, `lbp-bons-enfants` et `lbp-perso` (`RENTAL_ACCOUNT_SLUGS` ; un autre compte passé dans `?account=` reste exclu), avec filtres compte / catégorie / recherche texte et pagination côté serveur (`lib/bankTransactions.ts`, `BankTransactionsTable.tsx`). Le générateur de quittances et les boutons de génération des loyers restent sur la page
