@@ -115,6 +115,23 @@ describe('QuittancesGenerator — génération', () => {
   })
 })
 
+describe('QuittancesGenerator — avertissement de marquage', () => {
+  it("affiche l'avertissement d'un mois généré mais non marqué quittancé", async () => {
+    const user = userEvent.setup()
+    mockGetRentsForYear.mockResolvedValue([{ month: 1, amount_expected: 500, amount_received: 500, is_prorata: false }])
+    mockGenerateQuittancesForMonths.mockResolvedValue([
+      { month: 1, ok: true, filename: 'q.pdf', warning: 'Loyer non marqué comme quittancé : colonne absente' },
+    ])
+    render(<QuittancesGenerator apartments={apartments} />)
+
+    await user.click(await screen.findByText('Janvier'))
+    await user.click(screen.getByRole('button', { name: /Générer 1 quittance/ }))
+
+    expect(await screen.findByText('⚠ Loyer non marqué comme quittancé : colonne absente')).toBeInTheDocument()
+    expect(screen.getByText('✓ Brouillon créé')).toBeInTheDocument()
+  })
+})
+
 describe('QuittancesGenerator — chargement des loyers', () => {
   it('affiche l’erreur si les loyers ne se chargent pas', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})

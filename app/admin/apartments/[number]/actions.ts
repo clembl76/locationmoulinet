@@ -4,6 +4,7 @@ import { denyUnlessAdmin } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { getQuittanceData, generateQuittancePdf, createGmailDraft, getQuittanceCautionData, generateQuittanceCautionPdf, createGmailDraftCaution, getAttestationData, generateAttestationPdf, createGmailDraftAttestation, createCalendarPreavisEvent, createGmailDraftPreavis, sendTenantListEmail, moveTenantFolderToArchive, createGmailDraftEdlEntree, getAttestationLoyerCafData, generateAttestationLoyerCafPdf, createGmailDraftAttestationLoyerCaf } from '@/lib/quittance'
 import { runSqlAdmin } from '@/lib/adminData'
+import { markQuittanceIssued } from '@/lib/pendingQuittances'
 import { sql, sqlInt, sqlUuid } from '@/lib/sqlSafe'
 import { revalidatePath } from 'next/cache'
 
@@ -187,7 +188,7 @@ export async function updateLeaseDateAction(
 }
 
 export type QuittanceActionResult =
-  | { ok: true; filename: string; draftId: string }
+  | { ok: true; filename: string; draftId: string; warning?: string }
   | { ok: false; error: string }
 
 export async function markReceivedAndGenerateQuittance(
@@ -232,6 +233,15 @@ export async function markReceivedAndGenerateQuittance(
 
     revalidatePath(`/admin/apartments/${aptNumber}`)
     revalidatePath('/admin')
+
+    // 5. Marquer la quittance comme générée (le brouillon existe déjà : un échec ne l'annule pas)
+    try {
+      await markQuittanceIssued(rentId)
+    } catch (e) {
+      console.error('[markReceivedAndGenerateQuittance] marquage quittance_issued_at impossible', { rentId, leaseId, year, month }, e)
+      return { ok: true, filename, draftId, warning: `Loyer non marqué comme quittancé : ${e instanceof Error ? e.message : 'Erreur inconnue'}` }
+    }
+    revalidatePath('/admin/payments')
 
     return { ok: true, filename, draftId }
   } catch (e) {
