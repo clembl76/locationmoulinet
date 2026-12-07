@@ -23,6 +23,8 @@ function makeApt(overrides: Partial<AdminApartment>): AdminApartment {
     move_out_date: null,
     has_rent_this_month: true,
     paid_this_month: true,
+    amount_expected_this_month: null,
+    amount_received_this_month: null,
     ...overrides,
   }
 }
@@ -91,5 +93,21 @@ describe('MoisLoyersClient — DonutChart', () => {
     ]} mois="septembre 2026" />)
     expect(container.querySelector('svg')).not.toBeInTheDocument()
     expect(container.querySelector('.bg-gray-100.rounded-full')).toBeInTheDocument()
+  })
+})
+
+describe('MoisLoyersClient — loyer partiel', () => {
+  it('compte un loyer partiel (paid_this_month = false) comme non encaissé', () => {
+    render(
+      <MoisLoyersClient
+        apartments={[
+          makeApt({ id: 'a', rent_including_charges: 440, paid_this_month: false, amount_expected_this_month: 440, amount_received_this_month: 188 }),
+          makeApt({ id: 'b', rent_including_charges: 500, paid_this_month: true, amount_expected_this_month: 500, amount_received_this_month: 500 }),
+        ]}
+        mois="octobre 2026"
+      />
+    )
+    expect(screen.getByText('Non encaissé — 440 €')).toBeInTheDocument()
+    expect(screen.getByText('Encaissé — 500 €')).toBeInTheDocument()
   })
 })

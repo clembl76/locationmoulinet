@@ -1,5 +1,7 @@
-import { getAdminApartmentDetail, getLinxoTransactionsForApartment, getRentForMonth, getUnpaidRentsForLease, checkCautionTransaction, getGuarantorForLease, type RentRecord } from '@/lib/adminData'
+import { getAdminApartmentDetail, getRentForMonth, getUnpaidRentsForLease, getGuarantorForLease, type RentRecord } from '@/lib/adminData'
+import { getBankPaymentsForLease, bankingErrorMessage, type LeaseBankPayment } from '@/lib/bankTransactions'
 import { MONTH_LABELS } from '@/lib/monthLabels'
+import { getRentPaymentStatus, formatEuros } from '@/lib/rentStatus'
 import { buttonClass } from '@/lib/buttonStyles'
 import { getDriveTenantFolderUrl, getDriveEdlEntryUrl } from '@/lib/quittance'
 import { notFound } from 'next/navigation'
@@ -42,10 +44,18 @@ export default async function AdminApartmentDetailPage({
   const now = new Date()
   const year = now.getFullYear()
   const month = now.getMonth() + 1
-  const [linxoTxs, rentRecord, , guarantor, driveLeaseUrl, driveEdlUrl, unpaidRents] = await Promise.all([
-    getLinxoTransactionsForApartment(number, apt?.lease_id, apt?.move_in_date, apt?.move_out_date).catch(() => []),
+  const leaseId = apt?.lease_id ?? null
+  const [bankPayments, rentRecord, guarantor, driveLeaseUrl, driveEdlUrl, unpaidRents] = await Promise.all([
+    leaseId
+      ? getBankPaymentsForLease(leaseId).then(
+          rows => ({ rows, error: null as string | null }),
+          e => {
+            console.error(`[AdminApartmentDetailPage] lecture des paiements bancaires impossible (appt ${number}, bail ${leaseId})`, e)
+            return { rows: [] as LeaseBankPayment[], error: bankingErrorMessage(e) }
+          },
+        )
+      : Promise.resolve({ rows: [] as LeaseBankPayment[], error: null as string | null }),
     apt?.lease_id ? getRentForMonth(apt.lease_id, year, month) : Promise.resolve(null),
-    checkCautionTransaction(number),
     apt?.lease_id ? getGuarantorForLease(apt.lease_id) : Promise.resolve(null),
     apt?.tenant_last_name ? getDriveTenantFolderUrl(number, apt.tenant_last_name) : Promise.resolve(null),
     apt?.tenant_last_name ? getDriveEdlEntryUrl(number, apt.tenant_last_name) : Promise.resolve(null),
@@ -57,6 +67,7 @@ export default async function AdminApartmentDetailPage({
   const mois = now.toLocaleString('fr-FR', { month: 'long', year: 'numeric' })
   const isOccupied = !!apt.lease_id
   const isUnpaid = !!rentRecord && rentRecord.amount_received == null
+  const rentStatus = rentRecord ? getRentPaymentStatus(rentRecord.amount_expected, rentRecord.amount_received) : null
   const isWrittenOff = isUnpaid && !!rentRecord?.written_off_at
 
   const hasTenant = !!apt.tenant_last_name
@@ -196,13 +207,20 @@ export default async function AdminApartmentDetailPage({
             </div>
           )}
 
-          {/* Transactions Linxo */}
+          {/* Paiements bancaires liés au bail (rapprochement côté base, lecture seule) */}
           <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
-            <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-4">
-              Transactions Linxo
+            <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">
+              Paiements bancaires
             </h2>
-            {linxoTxs.length === 0 ? (
-              <p className="text-sm text-gray-400">Aucune transaction Linxo pour cet appartement.</p>
+            <p className="text-xs text-gray-400 mb-4">
+              Virements rattachés aux loyers de ce bail par le rapprochement bancaire.
+            </p>
+            {bankPayments.error ? (
+              <p role="alert" className="text-sm text-red-600">{bankPayments.error}</p>
+            ) : !leaseId ? (
+              <p className="text-sm text-gray-400">Aucun bail en cours pour cet appartement.</p>
+            ) : bankPayments.rows.length === 0 ? (
+              <p className="text-sm text-gray-400">Aucun paiement bancaire rattaché à ce bail.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -210,24 +228,26 @@ export default async function AdminApartmentDetailPage({
                     <tr className="text-xs font-semibold text-gray-400 uppercase tracking-wider border-b border-gray-50">
                       <th className="text-left py-2 pr-4 whitespace-nowrap">Date</th>
                       <th className="text-right py-2 pr-4 whitespace-nowrap">Montant</th>
-                      <th className="text-left py-2">Description</th>
+                      <th className="text-left py-2 pr-4 whitespace-nowrap">Loyer</th>
+                      <th className="text-left py-2">Libellé</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
-                    {linxoTxs.map((tx, i) => {
-                      const d = new Date(tx.date + 'T12:00:00')
-                      const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-                      const montantStr = tx.montant != null
-                        ? tx.montant.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
-                        : '—'
-                      const isCredit = tx.montant != null && tx.montant > 0
+                    {bankPayments.rows.map(tx => {
+                      const d = new Date(tx.transaction_date + 'T12:00:00')
+                      const dateStr = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
+                      const showAllocated = tx.allocated_amount != null && Number(tx.allocated_amount) !== Number(tx.amount)
                       return (
-                        <tr key={tx.id ?? i}>
+                        <tr key={`${tx.id}-${tx.rent_year}-${tx.rent_month}`}>
                           <td className="py-2 pr-4 text-gray-700 whitespace-nowrap">{dateStr}</td>
-                          <td className={`py-2 pr-4 text-right whitespace-nowrap font-medium ${isCredit ? 'text-green-600' : 'text-gray-700'}`}>
-                            {montantStr}
+                          <td className="py-2 pr-4 text-right whitespace-nowrap font-medium text-green-600">
+                            {formatEuros(tx.amount)}
+                            {showAllocated && (
+                              <span className="block text-xs font-normal text-gray-400">dont {formatEuros(tx.allocated_amount)} affectés</span>
+                            )}
                           </td>
-                          <td className="py-2 text-gray-600 text-xs">{tx.description ?? '—'}</td>
+                          <td className="py-2 pr-4 text-gray-600 whitespace-nowrap">{MONTH_LABELS[tx.rent_month]} {tx.rent_year}</td>
+                          <td className="py-2 text-gray-600 text-xs">{tx.label ?? '—'}</td>
                         </tr>
                       )
                     })}
@@ -270,7 +290,19 @@ export default async function AdminApartmentDetailPage({
                       </p>
                     )}
                   </div>
-                  {rentRecord.amount_received != null ? (
+                  {rentStatus === 'partial' ? (
+                    <div className="flex items-center gap-2 mb-3">
+                      <svg className="w-4 h-4 text-orange-500 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3}><path d="M5 12h14"/></svg>
+                      <span className="text-orange-700 font-semibold text-sm">
+                        Partiel — {formatEuros(rentRecord.amount_received)} reçus sur {formatEuros(rentRecord.amount_expected)}
+                        {rentRecord.received_at && (
+                          <span className="text-gray-400 font-normal ml-1">
+                            le {new Date(rentRecord.received_at + 'T12:00:00').toLocaleDateString('fr-FR')}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  ) : rentStatus === 'paid' ? (
                     <div className="flex items-center gap-2 mb-3">
                       <svg className="w-4 h-4 text-green-600 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3}><path d="M20 6L9 17l-5-5"/></svg>
                       <span className="text-green-700 font-semibold text-sm">

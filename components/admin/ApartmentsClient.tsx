@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import type { AdminApartment } from '@/lib/adminData'
+import { getRentPaymentStatus, formatEuros } from '@/lib/rentStatus'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -21,9 +22,18 @@ function getOccupation(apt: AdminApartment): OccupationFilter {
 
 function PaymentBadge({ apt }: { apt: AdminApartment }) {
   if (!apt.lease_id || !apt.has_rent_this_month) return <span className="text-xs text-gray-300">—</span>
-  return apt.paid_this_month
-    ? <span className="text-xs font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">Encaissé</span>
-    : <span className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">Non encaissé</span>
+  const status = apt.paid_this_month
+    ? 'paid'
+    : getRentPaymentStatus(apt.amount_expected_this_month, apt.amount_received_this_month)
+  if (status === 'paid')
+    return <span className="text-xs font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">Encaissé</span>
+  if (status === 'partial')
+    return (
+      <span className="text-xs font-semibold text-orange-700 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-full whitespace-nowrap">
+        Partiel — {formatEuros(apt.amount_received_this_month)} / {formatEuros(apt.amount_expected_this_month)}
+      </span>
+    )
+  return <span className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">Non encaissé</span>
 }
 
 function StatusBadge({ apt }: { apt: AdminApartment }) {
