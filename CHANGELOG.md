@@ -2,6 +2,14 @@
 
 ## [Non publié]
 
+### 2026-12-07 — État des lieux : refus d'enregistrement des notes affichés
+- `updateDepositNotesAction` et `updateTenantNotesExitAction` contrôlent l'erreur de la base et renvoient `{ ok }` / `{ ok, error }`
+- Les notes de caution et les réserves du locataire affichent et journalisent un enregistrement refusé, saisie conservée
+- Commentaires de sortie des lignes d'inventaire et de surfaces : un enregistrement refusé est affiché et journalisé. Les deux cellules sont fusionnées (`ExitNotesCell`)
+- Correction : effacer (ou rétablir) un commentaire de sortie sans recharger la page n'était pas enregistré
+- `InventoryManagerApartmentSwitch.test.tsx` : délai porté à 20 s (le test dépassait parfois 5 s sur la suite complète)
+- Tests : `installationSave.test.ts`, `EdlFigeView.test.tsx`
+
 ### 2026-12-07 — Suppression d'un script d'import obsolète
 - `scripts/import_inventaires.py` supprimé : il alimentait des tables retirées par `20260721_drop_legacy_edl_tables.sql` (`check_in_elements`, `inventory_items`) et gardait sa propre liste de pièces
 

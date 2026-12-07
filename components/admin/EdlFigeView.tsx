@@ -13,6 +13,25 @@ import { buttonClass } from '@/lib/buttonStyles'
 
 type EdlType = 'entree' | 'sortie'
 
+/** Retourne '' si l'enregistrement a réussi, sinon le message à afficher. */
+async function trySave(save: () => Promise<{ ok: boolean; error?: string }>, context: string, id: string): Promise<string> {
+  let message: string
+  try {
+    const result = await save()
+    if (result.ok) return ''
+    message = result.error ?? 'Erreur inconnue'
+  } catch (e) {
+    message = e instanceof Error ? e.message : 'Erreur inconnue'
+  }
+  console.error(`État des lieux : échec de l'enregistrement ${context}`, id, message)
+  return message
+}
+
+function SaveError({ message }: { message: string }) {
+  if (!message) return null
+  return <span role="alert" className="text-xs text-red-500 ml-2 print:hidden">Enregistrement impossible : {message}</span>
+}
+
 function formatDate(dateStr: string | null): string {
   if (!dateStr) return '—'
   const d = new Date(dateStr + 'T12:00:00')
@@ -65,17 +84,33 @@ function CollapsibleSection({
   )
 }
 
-// ─── Cellule COMMENTAIRE SORTIE inventaire ─────────────────────────────────────
+// ─── Cellule COMMENTAIRE SORTIE (inventaire et surfaces) ────────────────────
 
-function NotesExitCell({ row }: { row: InventoryRow }) {
-  const [draft, setDraft] = useState(row.notes_exit ?? '')
+function ExitNotesCell({
+  id,
+  initial,
+  save,
+  context,
+}: {
+  id: string
+  initial: string | null
+  save: (id: string, notes: string | null) => Promise<{ ok: boolean; error?: string }>
+  context: string
+}) {
+  const [draft, setDraft] = useState(initial ?? '')
+  // Dernière valeur confirmée par la base, pour ne pas ignorer un retour à la valeur d'origine
+  const [saved, setSaved] = useState(initial)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   async function handleBlur() {
     const val = draft.trim() || null
-    if (val === (row.notes_exit ?? null)) return
+    setSaveError('')
+    if (val === saved) return
     setSaving(true)
-    await updateInventoryNotesExitAction(row.id, val)
+    const message = await trySave(() => save(id, val), context, id)
+    if (!message) setSaved(val)
+    setSaveError(message)
     setSaving(false)
   }
 
@@ -89,34 +124,7 @@ function NotesExitCell({ row }: { row: InventoryRow }) {
         placeholder="Commentaire sortie…"
         className={`w-full border border-gray-200 rounded px-2 py-1 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-teal/40 ${printTextareaCls} ${saving ? 'opacity-50' : ''}`}
       />
-    </td>
-  )
-}
-
-// ─── Cellule COMMENTAIRE SORTIE surfaces ───────────────────────────────────────
-
-function SurfaceNotesExitCell({ row }: { row: SurfaceRow }) {
-  const [draft, setDraft] = useState(row.notes_exit ?? '')
-  const [saving, setSaving] = useState(false)
-
-  async function handleBlur() {
-    const val = draft.trim() || null
-    if (val === (row.notes_exit ?? null)) return
-    setSaving(true)
-    await updateSurfaceNotesExitAction(row.id, val)
-    setSaving(false)
-  }
-
-  return (
-    <td className={tdCls + ' min-w-[140px]'}>
-      <textarea
-        value={draft}
-        onChange={e => setDraft(e.target.value)}
-        onBlur={handleBlur}
-        rows={2}
-        placeholder="Commentaire sortie…"
-        className={`w-full border border-gray-200 rounded px-2 py-1 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-teal/40 ${printTextareaCls} ${saving ? 'opacity-50' : ''}`}
-      />
+      <SaveError message={saveError} />
     </td>
   )
 }
@@ -139,17 +147,9 @@ function ChargesSection({
   async function handleBlur() {
     setSaving(true)
     setSaveError('')
-    let message = ''
-    try {
-      const result = await updateChargesTypeAction(apartmentId, chargesType, draft.trim() || null)
-      if (!result.ok) message = result.error
-    } catch (e) {
-      message = e instanceof Error ? e.message : 'Erreur inconnue'
-    }
-    if (message) {
-      console.error('État des lieux : échec de l\'enregistrement du relevé', apartmentId, message)
-      setSaveError(message)
-    }
+    setSaveError(await trySave(
+      () => updateChargesTypeAction(apartmentId, chargesType, draft.trim() || null), 'du relevé', apartmentId,
+    ))
     setSaving(false)
   }
 
@@ -157,7 +157,7 @@ function ChargesSection({
     <div className="border-t border-gray-100 pt-3">
       <span className="text-gray-400 text-sm">Relevé des consommations</span>
       {saving && <span className="text-xs text-gray-400 ml-2">Enregistrement…</span>}
-      {saveError && <span role="alert" className="text-xs text-red-500 ml-2 print:hidden">Enregistrement impossible : {saveError}</span>}
+      <SaveError message={saveError} />
       <textarea
         value={draft}
         onChange={e => setDraft(e.target.value)}
@@ -271,6 +271,8 @@ function EdlFooter({
   const [savingDeposit, setSavingDeposit] = useState(false)
   const [tenantNotesExit, setTenantNotesExit] = useState(installation?.tenant_notes_exit ?? '')
   const [savingTenant, setSavingTenant] = useState(false)
+  const [depositError, setDepositError] = useState('')
+  const [tenantError, setTenantError] = useState('')
 
   const date = edlType === 'entree'
     ? formatDate(leaseDates.move_in_date)
@@ -285,13 +287,19 @@ function EdlFooter({
 
   async function handleDepositBlur() {
     setSavingDeposit(true)
-    await updateDepositNotesAction(apartmentId, depositNotes.trim() || null)
+    setDepositError('')
+    setDepositError(await trySave(
+      () => updateDepositNotesAction(apartmentId, depositNotes.trim() || null), 'des notes de caution', apartmentId,
+    ))
     setSavingDeposit(false)
   }
 
   async function handleTenantBlur() {
     setSavingTenant(true)
-    await updateTenantNotesExitAction(apartmentId, tenantNotesExit.trim() || null)
+    setTenantError('')
+    setTenantError(await trySave(
+      () => updateTenantNotesExitAction(apartmentId, tenantNotesExit.trim() || null), 'des notes du locataire', apartmentId,
+    ))
     setSavingTenant(false)
   }
 
@@ -318,6 +326,7 @@ function EdlFooter({
           <div className="space-y-1">
             <p className="text-gray-600">Bailleur - Commentaires, réserves et retenues éventuelles sur caution :</p>
             {savingDeposit && <span className="text-xs text-gray-400">Enregistrement…</span>}
+            <SaveError message={depositError} />
             <textarea
               value={depositNotes}
               onChange={e => setDepositNotes(e.target.value)}
@@ -330,6 +339,7 @@ function EdlFooter({
           <div className="space-y-1">
             <p className="text-gray-600">Locataire - Commentaires ou réserves :</p>
             {savingTenant && <span className="text-xs text-gray-400">Enregistrement…</span>}
+            <SaveError message={tenantError} />
             <textarea
               value={tenantNotesExit}
               onChange={e => setTenantNotesExit(e.target.value)}
@@ -605,7 +615,7 @@ export default function EdlFigeView({
                           <td className={tdCls + ' text-right'}>{row.quantity}</td>
                           <td className={tdCls}>{row.condition ?? '—'}</td>
                           <td className={tdCls}>{row.notes ?? '—'}</td>
-                          {edlType === 'sortie' && <NotesExitCell row={row} />}
+                          {edlType === 'sortie' && <ExitNotesCell id={row.id} initial={row.notes_exit} save={updateInventoryNotesExitAction} context="du commentaire d'inventaire" />}
                         </tr>
                       ))}
                   </Fragment>
@@ -650,7 +660,7 @@ export default function EdlFigeView({
                       <td className={tdCls}>{row.material ?? '—'}</td>
                       <td className={tdCls}>{row.condition ?? '—'}</td>
                       <td className={tdCls}>{row.notes ?? '—'}</td>
-                      {edlType === 'sortie' && <SurfaceNotesExitCell row={row} />}
+                      {edlType === 'sortie' && <ExitNotesCell id={row.id} initial={row.notes_exit} save={updateSurfaceNotesExitAction} context="du commentaire de surface" />}
                     </tr>
                   ))}
               </tbody>

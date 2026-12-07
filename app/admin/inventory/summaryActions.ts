@@ -83,7 +83,7 @@ export type SaveResult = { ok: true } | { ok: false; error: string }
 
 async function upsertInstallation(
   context: string,
-  row: { apartment_id: string; hot_water?: string | null; heating?: string | null; charges_type?: string; meter_readings?: string | null },
+  row: { apartment_id: string; hot_water?: string | null; heating?: string | null; charges_type?: string; meter_readings?: string | null; deposit_notes?: string | null; tenant_notes_exit?: string | null },
 ): Promise<SaveResult> {
   try {
     const { error } = await createAdminClient()
@@ -130,27 +130,17 @@ export async function getInstallationAction(apartmentId: string): Promise<EdlIns
 export async function updateDepositNotesAction(
   apartmentId: string,
   deposit_notes: string | null,
-): Promise<void> {
-  await requireAdmin('updateDepositNotesAction')
-  const admin = createAdminClient()
-  await admin
-    .from('apartment_installation')
-    .upsert(
-      { apartment_id: apartmentId, deposit_notes },
-      { onConflict: 'apartment_id' },
-    )
+): Promise<SaveResult> {
+  const denied = await denyUnlessAdmin('updateDepositNotesAction')
+  if (denied) return denied
+  return upsertInstallation('updateDepositNotesAction', { apartment_id: apartmentId, deposit_notes })
 }
 
 export async function updateTenantNotesExitAction(
   apartmentId: string,
   tenant_notes_exit: string | null,
-): Promise<void> {
-  await requireAdmin('updateTenantNotesExitAction')
-  const admin = createAdminClient()
-  await admin
-    .from('apartment_installation')
-    .upsert(
-      { apartment_id: apartmentId, tenant_notes_exit },
-      { onConflict: 'apartment_id' },
-    )
+): Promise<SaveResult> {
+  const denied = await denyUnlessAdmin('updateTenantNotesExitAction')
+  if (denied) return denied
+  return upsertInstallation('updateTenantNotesExitAction', { apartment_id: apartmentId, tenant_notes_exit })
 }

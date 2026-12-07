@@ -40,7 +40,8 @@ const apartments: ApartmentForInventory[] = [
   { apartment_id: 'apt-b', apartment_number: '12', tenant_name: null, lease_id: null },
 ]
 
-describe('InventoryManager — changement d’appartement pendant une saisie', () => {
+// Délai allongé : avec les vrais panneaux, ces parcours dépassent parfois 5 s quand toute la suite tourne
+describe('InventoryManager — changement d’appartement pendant une saisie', { timeout: 20_000 }, () => {
   beforeEach(() => {
     mockUpdateInstallation.mockReset()
     mockAddKey.mockReset()

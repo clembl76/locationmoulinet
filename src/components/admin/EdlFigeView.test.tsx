@@ -3,16 +3,18 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import EdlFigeView from '@/components/admin/EdlFigeView'
 import { generateEdlFigePdfAction } from '@/app/admin/inventory/edlFigePdfActions'
-import { updateChargesTypeAction } from '@/app/admin/inventory/summaryActions'
+import {
+  updateChargesTypeAction, updateDepositNotesAction, updateTenantNotesExitAction,
+} from '@/app/admin/inventory/summaryActions'
 import type { ApartmentWithLease, EdlInstallation, EdlKey } from '@/lib/adminData'
 import type { LeaseDates, EdlFigeHeader } from '@/app/admin/inventory/summaryActions'
-import type { InventoryRow } from '@/app/admin/inventory/actions'
-import type { SurfaceRow } from '@/app/admin/inventory/surfacesActions'
+import { updateInventoryNotesExitAction, type InventoryRow } from '@/app/admin/inventory/actions'
+import { updateSurfaceNotesExitAction, type SurfaceRow } from '@/app/admin/inventory/surfacesActions'
 
 vi.mock('@/app/admin/inventory/summaryActions', () => ({
   updateChargesTypeAction: vi.fn().mockResolvedValue({ ok: true }),
-  updateDepositNotesAction: vi.fn().mockResolvedValue(undefined),
-  updateTenantNotesExitAction: vi.fn().mockResolvedValue(undefined),
+  updateDepositNotesAction: vi.fn().mockResolvedValue({ ok: true }),
+  updateTenantNotesExitAction: vi.fn().mockResolvedValue({ ok: true }),
 }))
 
 vi.mock('@/app/admin/inventory/actions', () => ({
@@ -109,6 +111,103 @@ describe('EdlFigeView — relevé des consommations refusé', () => {
     expect(screen.getByDisplayValue(/Ajout$/)).toBeInTheDocument()
     expect(log).toHaveBeenCalled()
     log.mockRestore()
+  })
+})
+
+describe.each([
+  ['notes de caution', 'Commentaires, réserves…', updateDepositNotesAction],
+  ['notes de sortie du locataire', 'Commentaires ou réserves du locataire…', updateTenantNotesExitAction],
+])('EdlFigeView — %s', (_label, placeholder, action) => {
+  async function typeNotes() {
+    const user = userEvent.setup()
+    render(<EdlFigeView apt={apt} leaseDates={leaseDates} installation={installation}
+      keys={keys} inventory={inventory} surfaces={surfaces} header={null} />)
+    await user.click(screen.getByRole('button', { name: 'Sortie' }))
+    const area = screen.getByPlaceholderText(placeholder)
+    await user.type(area, 'Trace au mur')
+    await user.tab()
+    return { user, area }
+  }
+
+  it('affiche et journalise un refus, puis l’efface après un essai réussi', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(action).mockResolvedValueOnce({ ok: false, error: 'refus de la base' })
+    const { user, area } = await typeNotes()
+    expect(await screen.findByText('Enregistrement impossible : refus de la base')).toBeInTheDocument()
+    expect(area).toHaveValue('Trace au mur')
+    expect(log).toHaveBeenCalled()
+
+    await user.click(area)
+    await user.tab()
+    expect(screen.queryByText(/Enregistrement impossible/)).not.toBeInTheDocument()
+    log.mockRestore()
+  })
+
+  it('affiche une panne réseau', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(action).mockRejectedValueOnce(new Error('réseau coupé'))
+    await typeNotes()
+    expect(await screen.findByText('Enregistrement impossible : réseau coupé')).toBeInTheDocument()
+    log.mockRestore()
+  })
+})
+
+describe.each([
+  ['ligne d’inventaire', 'Canapé', 'i1', updateInventoryNotesExitAction],
+  ['ligne de surface', 'Sol', 's1', updateSurfaceNotesExitAction],
+])('EdlFigeView — commentaire de sortie d’une %s', (_label, rowText, id, action) => {
+  async function openCell() {
+    vi.mocked(action).mockClear()
+    const user = userEvent.setup()
+    render(<EdlFigeView apt={apt} leaseDates={leaseDates} installation={installation}
+      keys={keys} inventory={inventory} surfaces={surfaces} header={null} />)
+    await user.click(screen.getByRole('button', { name: 'Sortie' }))
+    const row = screen.getByText(rowText).closest('tr')!
+    const area = within(row).getByPlaceholderText('Commentaire sortie…')
+    return { user, row, area }
+  }
+
+  it('affiche et journalise un refus, puis l’efface après un essai réussi', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { user, row, area } = await openCell()
+    vi.mocked(action).mockResolvedValueOnce({ ok: false, error: 'refus de la base' })
+    await user.type(area, 'Rayé')
+    await user.tab()
+    expect(await within(row).findByText('Enregistrement impossible : refus de la base')).toBeInTheDocument()
+    expect(area).toHaveValue('Rayé')
+    expect(log).toHaveBeenCalled()
+
+    await user.click(area)
+    await user.tab()
+    expect(action).toHaveBeenCalledTimes(2)
+    expect(within(row).queryByText(/Enregistrement impossible/)).not.toBeInTheDocument()
+    log.mockRestore()
+  })
+
+  it('affiche une panne réseau', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { user, row, area } = await openCell()
+    vi.mocked(action).mockRejectedValueOnce(new Error('réseau coupé'))
+    await user.type(area, 'Rayé')
+    await user.tab()
+    expect(await within(row).findByText('Enregistrement impossible : réseau coupé')).toBeInTheDocument()
+    log.mockRestore()
+  })
+
+  it('enregistre l’effacement d’un commentaire ajouté sans rechargement', async () => {
+    const { user, area } = await openCell()
+    await user.type(area, 'Rayé')
+    await user.tab()
+    await user.clear(area)
+    await user.tab()
+    expect(vi.mocked(action).mock.calls).toEqual([[id, 'Rayé'], [id, null]])
+  })
+
+  it('n’enregistre rien si le commentaire n’a pas changé', async () => {
+    const { user, area } = await openCell()
+    await user.click(area)
+    await user.tab()
+    expect(action).not.toHaveBeenCalled()
   })
 })
 
