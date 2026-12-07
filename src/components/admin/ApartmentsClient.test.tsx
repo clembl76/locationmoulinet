@@ -30,6 +30,8 @@ function makeApt(overrides: Partial<AdminApartment>): AdminApartment {
     move_out_date: null,
     has_rent_this_month: false,
     paid_this_month: false,
+    amount_expected_this_month: null,
+    amount_received_this_month: null,
     ...overrides,
   }
 }
@@ -135,5 +137,47 @@ describe('ApartmentsClient — navigation', () => {
     await user.click(screen.getByText('Sarah Nguyen'))
 
     expect(mockRouterPush).toHaveBeenCalledWith('/admin/apartments/3')
+  })
+})
+
+describe('ApartmentsClient — état du loyer du mois (payé / partiel / impayé)', () => {
+  const partial = makeApt({
+    id: 'a8', number: '8', tenant_last_name: 'Aidaoui', lease_id: 'lease-8',
+    has_rent_this_month: true, paid_this_month: false,
+    amount_expected_this_month: 440, amount_received_this_month: 188,
+  })
+  const paid = makeApt({
+    id: 'a9', number: '9', tenant_last_name: 'Leroy', lease_id: 'lease-9',
+    has_rent_this_month: true, paid_this_month: true,
+    amount_expected_this_month: 1100, amount_received_this_month: 1100,
+  })
+  const unpaid = makeApt({
+    id: 'a10', number: '10', tenant_last_name: 'Ben Salah', lease_id: 'lease-10',
+    has_rent_this_month: true, paid_this_month: false,
+    amount_expected_this_month: 550, amount_received_this_month: null,
+  })
+
+  it('affiche « Partiel » avec le montant reçu / attendu pour un loyer payé en partie (pas « Encaissé »)', () => {
+    render(<ApartmentsClient apartments={[partial]} initialStatus={null} mois="octobre" />)
+    expect(screen.getByText('Partiel — 188 € / 440 €')).toBeInTheDocument()
+    expect(screen.queryByText('Encaissé', { selector: 'span' })).not.toBeInTheDocument()
+  })
+
+  it('affiche « Encaissé » pour un loyer soldé et « Non encaissé » pour un loyer sans versement', () => {
+    render(<ApartmentsClient apartments={[paid, unpaid]} initialStatus={null} mois="octobre" />)
+    expect(screen.getByText('Encaissé', { selector: 'span' })).toBeInTheDocument()
+    expect(screen.getByText('Non encaissé', { selector: 'span' })).toBeInTheDocument()
+  })
+
+  it('un loyer partiel est rangé dans « Non encaissé » par le filtre', async () => {
+    const user = userEvent.setup()
+    render(<ApartmentsClient apartments={[partial, paid]} initialStatus={null} mois="octobre" />)
+    await user.click(screen.getByRole('button', { name: 'Non encaissé' }))
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+    expect(screen.queryByText('Partiel — 188 € / 440 €')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Non encaissé' }))
+    await user.click(screen.getByRole('button', { name: 'Encaissé' }))
+    expect(screen.getByText('Partiel — 188 € / 440 €')).toBeInTheDocument()
+    expect(screen.queryByText('Leroy')).not.toBeInTheDocument()
   })
 })

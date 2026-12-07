@@ -10,7 +10,9 @@ import {
   APARTMENT_TYPE_BUREAU, EXCLUDE_BUREAU, RENT_NOT_WRITTEN_OFF, SHORT_TERM_CA_SELECT, SHORT_TERM_OCCUPIED,
   getAvailableApartments, getApartmentsForCandidature,
   getTemporarilyUnavailableApartmentNumbers, temporarilyUnavailableMessage, APT_TEMPORARILY_UNAVAILABLE,
+  getAdminApartments, getDashboardStats, getAdminApartmentDetail,
 } from '@/lib/adminData'
+import { RENT_IS_PAID } from '@/lib/rentStatus'
 import { sql } from '@/lib/sqlSafe'
 
 describe('RENT_NOT_WRITTEN_OFF', () => {
@@ -105,5 +107,46 @@ describe('indisponibilité temporaire (apartments.temporarily_unavailable)', () 
     expect(temporarilyUnavailableMessage(['7', '12'])).toBe(
       'Les appartements 7, 12 sont temporairement indisponibles : ils ne peuvent pas recevoir de visite ni de candidature pour le moment.'
     )
+  })
+})
+
+describe('indicateur « loyer du mois encaissé » (rents.amount_received >= amount_expected - 0,01)', () => {
+  beforeEach(() => {
+    rpc.mockReset()
+    rpc.mockResolvedValue({ data: [], error: null })
+  })
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['getAdminApartments', () => getAdminApartments()],
+    ['getDashboardStats', () => getDashboardStats()],
+    ['getAdminApartmentDetail', () => getAdminApartmentDetail('8')],
+  ])('%s calcule paid_this_month avec RENT_IS_PAID, plus avec « amount_received IS NOT NULL »', async (_name, call) => {
+    await call()
+    const query: string = rpc.mock.calls[0][1].query
+    expect(query).toContain(`${RENT_IS_PAID} AS paid_this_month`)
+    expect(query).not.toContain('amount_received IS NOT NULL')
+  })
+
+  it('getAdminApartments expose les montants du mois (état partiel)', async () => {
+    await getAdminApartments()
+    const query: string = rpc.mock.calls[0][1].query
+    expect(query).toContain('r.amount_expected AS amount_expected_this_month')
+    expect(query).toContain('r.amount_received AS amount_received_this_month')
+    expect(query).toContain('(r.id IS NOT NULL) AS has_rent_this_month')
+  })
+
+  it('getDashboardStats : un loyer partiel compte comme non encaissé dans le camembert', async () => {
+    rpc.mockResolvedValue({
+      data: [
+        { number: '8', has_active_lease: true, move_out_date: null, tenant_last_name: 'Aidaoui', tenant_first_name: null,
+          paid_this_month: false, amount_expected: 440, amount_received: 188 },
+        { number: '25', has_active_lease: true, move_out_date: null, tenant_last_name: 'Leroy', tenant_first_name: null,
+          paid_this_month: true, amount_expected: 1100, amount_received: 1100 },
+      ],
+      error: null,
+    })
+    const stats = await getDashboardStats()
+    expect(stats.paymentPie).toEqual({ countPaid: 1, countUnpaid: 1, amountPaid: 1100, amountUnpaid: 440 })
+    expect(stats.caCurrentMonth).toBe(1288)
   })
 })

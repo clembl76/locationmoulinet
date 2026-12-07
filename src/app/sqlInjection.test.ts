@@ -23,10 +23,10 @@ vi.mock('@/components/admin/InventoryManager', () => ({ default: () => null }))
 import {
   getAdminApartmentDetail, getCandidateDetail, getCandidateDocuments, getCandidateGuarantor,
   getGuarantorForLease, getRentForMonth, getRentsForLeaseYear, getUnpaidRentsForLease,
-  getLinxoTransactionsForApartment, checkCautionTransaction, getCalendarLeases, getCaByMonth,
+  getCalendarLeases, getCaByMonth,
 } from '@/lib/adminData'
 import { getQuittanceData, getAttestationData, getAttestationLoyerCafData } from '@/lib/quittance'
-import { learnMapping } from '@/lib/linxoCategorization'
+import { getBankPaymentsForLease, getBankTransactions } from '@/lib/bankTransactions'
 import { getInventoryForApartmentAction } from '@/app/admin/inventory/actions'
 import { getApartmentKeysAction } from '@/app/admin/inventory/keysActions'
 import { getInstallationAction, getLeaseDatesAction, getEdlFigeHeaderAction } from '@/app/admin/inventory/summaryActions'
@@ -71,7 +71,8 @@ describe('identifiants et nombres invalides : aucune requête envoyée', () => {
     ['getUnpaidRentsForLease', () => getUnpaidRentsForLease(HOSTILE, 2026, 1)],
     ['getGuarantorForLease', () => getGuarantorForLease(HOSTILE)],
     ['getCandidateGuarantor', () => getCandidateGuarantor(HOSTILE)],
-    ['getLinxoTransactionsForApartment (leaseId)', () => getLinxoTransactionsForApartment('7', HOSTILE)],
+    ['getBankPaymentsForLease (leaseId)', () => getBankPaymentsForLease(HOSTILE)],
+    ['getBankTransactions (page typée number, reçue en texte)', () => getBankTransactions({ account: '', category: '', q: '', page: '1 OR 1=1' as unknown as number })],
     ['getCaByMonth', () => getCaByMonth(HOSTILE as unknown as number)],
     ['getQuittanceData', () => getQuittanceData(HOSTILE)],
     ['getAttestationData', () => getAttestationData(HOSTILE)],
@@ -99,13 +100,8 @@ describe('textes : la valeur reste dans son littéral', () => {
 
   it.each<[string, () => Promise<unknown>]>([
     ['getAdminApartmentDetail (numéro d\'URL)', () => getAdminApartmentDetail(HOSTILE)],
-    ['checkCautionTransaction', () => checkCautionTransaction(HOSTILE)],
-    ['getLinxoTransactionsForApartment (numéro)', () => getLinxoTransactionsForApartment(HOSTILE)],
-    ['getLinxoTransactionsForApartment (date)', () => getLinxoTransactionsForApartment('7', null, HOSTILE, null)],
-    ['learnMapping (libellé bancaire)', async () => {
-      createClient.mockReturnValueOnce({ rpc, from: () => ({ insert: vi.fn() }) } as never)
-      await learnMapping(HOSTILE, 'EDF', 'SERVICES')
-    }],
+    ['getBankTransactions (compte)', () => getBankTransactions({ account: HOSTILE, category: '', q: '', page: 1 })],
+    ['getBankTransactions (catégorie)', () => getBankTransactions({ account: '', category: HOSTILE, q: '', page: 1 })],
   ])('%s', async (_name, call) => {
     await call()
 

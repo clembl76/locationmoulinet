@@ -1,5 +1,6 @@
 import { createAdminClient } from './supabaseAdmin'
 import { sql, sqlDate, sqlInt, sqlText, sqlUuid, sqlUuidList, isUuid, type Sql } from './sqlSafe'
+import { RENT_IS_PAID } from './rentStatus'
 
 // run_sql exécute le texte reçu : seule la clé service role doit pouvoir l'appeler (cf. migration
 // 20261130_secure_run_sql.sql). Les requêtes se construisent avec le gabarit `sql` (lib/sqlSafe.ts).
@@ -45,18 +46,11 @@ export type AdminApartment = {
   move_in_date: string | null
   move_out_date: string | null
   has_rent_this_month: boolean
+  /** Loyer du mois soldé : amount_received >= amount_expected - 0,01 (cf. lib/rentStatus.ts). */
   paid_this_month: boolean
-}
-
-export type AdminTransaction = {
-  id: string
-  date: string
-  amount: number
-  direction: 'CREDIT' | 'DEBIT'
-  type: string | null
-  payment_method: string | null
-  description: string | null
-  reference: string | null
+  /** Montants du loyer du mois en cours (null si aucun loyer généré) — pour l'état « partiel ». */
+  amount_expected_this_month: number | null
+  amount_received_this_month: number | null
 }
 
 // ─── Dashboard stats ──────────────────────────────────────────────────────────
@@ -88,7 +82,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   const in30days = new Date(now.getTime() + 30 * 24 * 3600 * 1000).toISOString().slice(0, 10)
   const today = now.toISOString().slice(0, 10)
 
-  // Main apartment rows — paid_this_month basé uniquement sur rents.amount_received
+  // Main apartment rows — paid_this_month : loyer soldé (RENT_IS_PAID), un loyer partiel compte comme non encaissé
   const rows = await runSql<{
     number: string
     has_active_lease: boolean
@@ -108,7 +102,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
         t.first_name AS tenant_first_name,
         r.amount_expected,
         r.amount_received,
-        (r.amount_received IS NOT NULL) AS paid_this_month
+        ${RENT_IS_PAID} AS paid_this_month
       FROM apartments a
       LEFT JOIN leases l ON l.apartment_id = a.id
         AND (l.move_out_inspection_date IS NULL OR l.move_out_inspection_date >= CURRENT_DATE)
@@ -185,15 +179,10 @@ export async function getAdminApartments(): Promise<AdminApartment[]> {
         l.id AS lease_id,
         l.move_in_inspection_date AS move_in_date,
         l.move_out_inspection_date AS move_out_date,
-        EXISTS (
-          SELECT 1 FROM rents r
-          WHERE r.lease_id = l.id AND r.year = ${sqlInt(year)} AND r.month = ${sqlInt(month)}
-        ) AS has_rent_this_month,
-        EXISTS (
-          SELECT 1 FROM rents r
-          WHERE r.lease_id = l.id AND r.year = ${sqlInt(year)} AND r.month = ${sqlInt(month)}
-            AND r.amount_received IS NOT NULL
-        ) AS paid_this_month
+        (r.id IS NOT NULL) AS has_rent_this_month,
+        ${RENT_IS_PAID} AS paid_this_month,
+        r.amount_expected AS amount_expected_this_month,
+        r.amount_received AS amount_received_this_month
       FROM apartments a
       JOIN buildings b ON b.id = a.building_id
       LEFT JOIN leases l ON l.apartment_id = a.id
@@ -201,6 +190,7 @@ export async function getAdminApartments(): Promise<AdminApartment[]> {
         AND (l.move_out_inspection_date IS NULL OR l.move_out_inspection_date >= CURRENT_DATE)
       LEFT JOIN lease_tenants lt ON lt.lease_id = l.id
       LEFT JOIN tenants t ON t.id = lt.tenant_id
+      LEFT JOIN rents r ON r.lease_id = l.id AND r.year = ${sqlInt(year)} AND r.month = ${sqlInt(month)}
       WHERE (a.valid_to IS NULL OR a.valid_to >= CURRENT_DATE)
         AND ${EXCLUDE_BUREAU}
       ORDER BY a.id, l.signing_date DESC
@@ -279,17 +269,17 @@ export async function getAdminApartmentDetail(number: string, leaseId?: string):
       l.end_date,
       l.move_in_inspection_date AS move_in_date,
       l.move_out_inspection_date AS move_out_date,
-      EXISTS (
-        SELECT 1 FROM rents r
-        WHERE r.lease_id = l.id AND r.year = ${sqlInt(year)} AND r.month = ${sqlInt(month)}
-          AND r.amount_received IS NOT NULL
-      ) AS paid_this_month
+      (r.id IS NOT NULL) AS has_rent_this_month,
+      ${RENT_IS_PAID} AS paid_this_month,
+      r.amount_expected AS amount_expected_this_month,
+      r.amount_received AS amount_received_this_month
     FROM apartments a
     JOIN buildings b ON b.id = a.building_id
     LEFT JOIN leases l ON l.apartment_id = a.id
       AND ${leaseFilter}
     LEFT JOIN lease_tenants lt ON lt.lease_id = l.id
     LEFT JOIN tenants t ON t.id = lt.tenant_id
+    LEFT JOIN rents r ON r.lease_id = l.id AND r.year = ${sqlInt(year)} AND r.month = ${sqlInt(month)}
     WHERE a.number = ${sqlText(number)}
     ORDER BY a.id, l.signing_date DESC
     LIMIT 1
@@ -435,60 +425,6 @@ export async function getFutureLeases(): Promise<FutureLease[]> {
     LEFT JOIN tenants t ON t.id = lt.tenant_id
     WHERE l.signing_date > CURRENT_DATE
     ORDER BY l.signing_date ASC
-  `)
-}
-
-export async function getApartmentTransactions(
-  number: string,
-  tenantLastName: string | null,
-  limitCount = 24
-): Promise<AdminTransaction[]> {
-  // Si pas de locataire courant, aucune transaction à afficher
-  if (!tenantLastName) return []
-
-  return runSql<AdminTransaction>(sql`
-    SELECT tx.id, tx.date, tx.amount, tx.direction, tx.type, tx.payment_method, tx.description, tx.reference
-    FROM transactions tx
-    WHERE tx.apartment_num = ${sqlText(number)}
-      AND tx.supplier ILIKE ${sqlText(`%${tenantLastName}%`)}
-      AND tx.type::text ILIKE ANY(ARRAY['%loyer%', '%caution%'])
-    ORDER BY tx.date DESC
-    LIMIT ${sqlInt(limitCount)}
-  `)
-}
-
-// ─── Transactions Linxo pour un appartement ───────────────────────────────────
-
-export type ApartmentLinxoTransaction = {
-  id: string
-  date: string
-  montant: number | null
-  description: string | null
-}
-
-export async function getLinxoTransactionsForApartment(
-  aptNumber: string,
-  leaseId?: string | null,
-  fromDate?: string | null,
-  toDate?: string | null
-): Promise<ApartmentLinxoTransaction[]> {
-  if (leaseId) {
-    return runSql<ApartmentLinxoTransaction>(sql`
-      SELECT id, date, montant, description
-      FROM transactions_linxo
-      WHERE lease_id = ${sqlUuid(leaseId)}
-      ORDER BY date DESC
-      LIMIT 50
-    `)
-  }
-  return runSql<ApartmentLinxoTransaction>(sql`
-    SELECT id, date, montant, description
-    FROM transactions_linxo
-    WHERE apartment_num = ${sqlText(aptNumber)}
-      ${fromDate ? sql`AND date >= ${sqlText(fromDate)}` : sql``}
-      ${toDate ? sql`AND date <= ${sqlText(toDate)}` : sql``}
-    ORDER BY date DESC
-    LIMIT 50
   `)
 }
 
@@ -1227,45 +1163,6 @@ export async function getCalendarLeases(year: number): Promise<CalendarLease[]> 
   `)
 }
 
-// ─── Options pour dropdowns Linxo ────────────────────────────────────────────
-
-export type TenantOption = { id: string; name: string; apartment_num: string; is_current: boolean }
-export type ApartmentOption = { number: string }
-
-export async function getTenantOptions(): Promise<TenantOption[]> {
-  return runSql<TenantOption>(sql`
-    SELECT id, name, apartment_num, is_current
-    FROM (
-      SELECT
-        t.id,
-        TRIM(COALESCE(t.first_name || ' ', '') || t.last_name) AS name,
-        COALESCE(
-          MAX(CASE WHEN l.move_out_inspection_date IS NULL THEN a.number END),
-          MAX(a.number)
-        ) AS apartment_num,
-        bool_or(l.move_out_inspection_date IS NULL) AS is_current
-      FROM tenants t
-      JOIN lease_tenants lt ON lt.tenant_id = t.id
-      JOIN leases l ON l.id = lt.lease_id
-      JOIN apartments a ON a.id = l.apartment_id
-      GROUP BY t.id, t.first_name, t.last_name
-    ) sub
-    ORDER BY
-      is_current DESC,
-      (CASE WHEN apartment_num ~ '^[0-9]+$' THEN apartment_num::integer ELSE 9999 END) ASC,
-      name ASC
-  `)
-}
-
-export async function getApartmentOptions(): Promise<ApartmentOption[]> {
-  return runSql<ApartmentOption>(sql`
-    SELECT number FROM apartments a
-    WHERE (a.valid_to IS NULL OR a.valid_to >= CURRENT_DATE)
-      AND (a.type IS NULL OR ${EXCLUDE_BUREAU})
-    ORDER BY number::integer
-  `)
-}
-
 // ─── CA mensuel par bâtiment ──────────────────────────────────────────────────
 
 export type CaMonthRow = {
@@ -1383,17 +1280,6 @@ export async function getLeaseDurationsByBuilding(): Promise<LeaseDurationRow[]>
     JOIN buildings b ON b.id = a.building_id
     WHERE l.move_in_inspection_date IS NOT NULL
   `)
-}
-
-export async function checkCautionTransaction(aptNumber: string): Promise<boolean> {
-  const rows = await runSql<{ count: string }>(sql`
-    SELECT COUNT(*) AS count
-    FROM transactions
-    WHERE apartment_num = ${sqlText(aptNumber)}
-      AND type::text ILIKE '%caution%'
-      AND direction::text = 'CREDIT'
-  `)
-  return Number(rows[0]?.count ?? 0) > 0
 }
 
 // ─── Tableau de bord des actions (/admin/actions) ─────────────────────────────
