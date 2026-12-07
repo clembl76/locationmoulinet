@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useState, useTransition } from 'react'
+import { Fragment, createContext, useContext, useState, useTransition } from 'react'
 import type { ApartmentWithLease, EdlInstallation, EdlKey } from '@/lib/adminData'
 import type { LeaseDates, EdlFigeHeader } from '@/app/admin/inventory/summaryActions'
 import type { InventoryRow } from '@/app/admin/inventory/actions'
@@ -30,6 +30,24 @@ async function trySave(save: () => Promise<{ ok: boolean; error?: string }>, con
 function SaveError({ message }: { message: string }) {
   if (!message) return null
   return <span role="alert" className="text-xs text-red-500 ml-2 print:hidden">Enregistrement impossible : {message}</span>
+}
+
+// La saisie vit au niveau de la vue : replier une section ou changer de mode démonte les champs
+type Field = { text?: string; saved?: string | null; saving?: boolean; error?: string }
+type FieldStore = { fields: Record<string, Field>; patch: (key: string, changes: Field) => void }
+
+const FieldStoreContext = createContext<FieldStore | null>(null)
+
+function useEdlField(key: string, initialText: string, initialSaved: string | null = null) {
+  const { fields, patch } = useContext(FieldStoreContext)!
+  const field = fields[key]
+  return {
+    text: field?.text ?? initialText,
+    saved: field?.saved !== undefined ? field.saved : initialSaved,
+    saving: field?.saving ?? false,
+    error: field?.error ?? '',
+    update: (changes: Field) => patch(key, changes),
+  }
 }
 
 function formatDate(dateStr: string | null): string {
@@ -97,34 +115,29 @@ function ExitNotesCell({
   save: (id: string, notes: string | null) => Promise<{ ok: boolean; error?: string }>
   context: string
 }) {
-  const [draft, setDraft] = useState(initial ?? '')
-  // Dernière valeur confirmée par la base, pour ne pas ignorer un retour à la valeur d'origine
-  const [saved, setSaved] = useState(initial)
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState('')
+  // `saved` : dernière valeur confirmée par la base, pour ne pas ignorer un retour à la valeur d'origine
+  const { text, saved, saving, error, update } = useEdlField(`exit:${id}`, initial ?? '', initial)
 
   async function handleBlur() {
-    const val = draft.trim() || null
-    setSaveError('')
+    const val = text.trim() || null
+    update({ error: '' })
     if (val === saved) return
-    setSaving(true)
+    update({ saving: true })
     const message = await trySave(() => save(id, val), context, id)
-    if (!message) setSaved(val)
-    setSaveError(message)
-    setSaving(false)
+    update(message ? { saving: false, error: message } : { saving: false, saved: val })
   }
 
   return (
     <td className={tdCls + ' min-w-[140px]'}>
       <textarea
-        value={draft}
-        onChange={e => setDraft(e.target.value)}
+        value={text}
+        onChange={e => update({ text: e.target.value })}
         onBlur={handleBlur}
         rows={2}
         placeholder="Commentaire sortie…"
         className={`w-full border border-gray-200 rounded px-2 py-1 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-teal/40 ${printTextareaCls} ${saving ? 'opacity-50' : ''}`}
       />
-      <SaveError message={saveError} />
+      <SaveError message={error} />
     </td>
   )
 }
@@ -140,27 +153,24 @@ function ChargesSection({
 }) {
   const chargesType = installation?.charges_type ?? 'forfait'
   const defaultText = chargesType === 'forfait' ? 'Charges au forfait, aucun relevé des compteurs.' : ''
-  const [draft, setDraft] = useState(installation?.meter_readings ?? defaultText)
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState('')
+  const { text, saving, error, update } = useEdlField('charges', installation?.meter_readings ?? defaultText)
 
   async function handleBlur() {
-    setSaving(true)
-    setSaveError('')
-    setSaveError(await trySave(
-      () => updateChargesTypeAction(apartmentId, chargesType, draft.trim() || null), 'du relevé', apartmentId,
-    ))
-    setSaving(false)
+    update({ saving: true, error: '' })
+    const message = await trySave(
+      () => updateChargesTypeAction(apartmentId, chargesType, text.trim() || null), 'du relevé', apartmentId,
+    )
+    update({ saving: false, error: message })
   }
 
   return (
     <div className="border-t border-gray-100 pt-3">
       <span className="text-gray-400 text-sm">Relevé des consommations</span>
       {saving && <span className="text-xs text-gray-400 ml-2">Enregistrement…</span>}
-      <SaveError message={saveError} />
+      <SaveError message={error} />
       <textarea
-        value={draft}
-        onChange={e => setDraft(e.target.value)}
+        value={text}
+        onChange={e => update({ text: e.target.value })}
         onBlur={handleBlur}
         rows={chargesType === 'compteurs' ? 9 : 2}
         className={`mt-1 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal/30 resize-y ${printTextareaCls}`}
@@ -267,12 +277,8 @@ function EdlFooter({
   installation: EdlInstallation | null
   apartmentId: string
 }) {
-  const [depositNotes, setDepositNotes] = useState(installation?.deposit_notes ?? '')
-  const [savingDeposit, setSavingDeposit] = useState(false)
-  const [tenantNotesExit, setTenantNotesExit] = useState(installation?.tenant_notes_exit ?? '')
-  const [savingTenant, setSavingTenant] = useState(false)
-  const [depositError, setDepositError] = useState('')
-  const [tenantError, setTenantError] = useState('')
+  const deposit = useEdlField('deposit', installation?.deposit_notes ?? '')
+  const tenant = useEdlField('tenant', installation?.tenant_notes_exit ?? '')
 
   const date = edlType === 'entree'
     ? formatDate(leaseDates.move_in_date)
@@ -286,21 +292,19 @@ function EdlFooter({
     : ''
 
   async function handleDepositBlur() {
-    setSavingDeposit(true)
-    setDepositError('')
-    setDepositError(await trySave(
-      () => updateDepositNotesAction(apartmentId, depositNotes.trim() || null), 'des notes de caution', apartmentId,
-    ))
-    setSavingDeposit(false)
+    deposit.update({ saving: true, error: '' })
+    const message = await trySave(
+      () => updateDepositNotesAction(apartmentId, deposit.text.trim() || null), 'des notes de caution', apartmentId,
+    )
+    deposit.update({ saving: false, error: message })
   }
 
   async function handleTenantBlur() {
-    setSavingTenant(true)
-    setTenantError('')
-    setTenantError(await trySave(
-      () => updateTenantNotesExitAction(apartmentId, tenantNotesExit.trim() || null), 'des notes du locataire', apartmentId,
-    ))
-    setSavingTenant(false)
+    tenant.update({ saving: true, error: '' })
+    const message = await trySave(
+      () => updateTenantNotesExitAction(apartmentId, tenant.text.trim() || null), 'des notes du locataire', apartmentId,
+    )
+    tenant.update({ saving: false, error: message })
   }
 
   return (
@@ -325,11 +329,11 @@ function EdlFooter({
         <>
           <div className="space-y-1">
             <p className="text-gray-600">Bailleur - Commentaires, réserves et retenues éventuelles sur caution :</p>
-            {savingDeposit && <span className="text-xs text-gray-400">Enregistrement…</span>}
-            <SaveError message={depositError} />
+            {deposit.saving && <span className="text-xs text-gray-400">Enregistrement…</span>}
+            <SaveError message={deposit.error} />
             <textarea
-              value={depositNotes}
-              onChange={e => setDepositNotes(e.target.value)}
+              value={deposit.text}
+              onChange={e => deposit.update({ text: e.target.value })}
               onBlur={handleDepositBlur}
               rows={4}
               className={`w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30 resize-y ${printTextareaCls}`}
@@ -338,11 +342,11 @@ function EdlFooter({
           </div>
           <div className="space-y-1">
             <p className="text-gray-600">Locataire - Commentaires ou réserves :</p>
-            {savingTenant && <span className="text-xs text-gray-400">Enregistrement…</span>}
-            <SaveError message={tenantError} />
+            {tenant.saving && <span className="text-xs text-gray-400">Enregistrement…</span>}
+            <SaveError message={tenant.error} />
             <textarea
-              value={tenantNotesExit}
-              onChange={e => setTenantNotesExit(e.target.value)}
+              value={tenant.text}
+              onChange={e => tenant.update({ text: e.target.value })}
               onBlur={handleTenantBlur}
               rows={4}
               className={`w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30 resize-y ${printTextareaCls}`}
@@ -401,6 +405,10 @@ export default function EdlFigeView({
     footer: true,
   })
 
+  const [fields, setFields] = useState<Record<string, Field>>({})
+  const patch = (key: string, changes: Field) =>
+    setFields(prev => ({ ...prev, [key]: { ...prev[key], ...changes } }))
+
   function toggle(key: keyof typeof open) {
     setOpen(p => ({ ...p, [key]: !p[key] }))
   }
@@ -421,6 +429,7 @@ export default function EdlFigeView({
   const sortedRooms = Array.from(byRoom.keys()).sort()
 
   return (
+    <FieldStoreContext value={{ fields, patch }}>
     <div className="space-y-6 print:space-y-2 edl-print-area">
       {/* Toggle Entrée/Sortie */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
@@ -685,5 +694,6 @@ export default function EdlFigeView({
         />
       </CollapsibleSection>
     </div>
+    </FieldStoreContext>
   )
 }

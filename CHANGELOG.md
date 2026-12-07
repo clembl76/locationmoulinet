@@ -7,6 +7,7 @@
 - Les notes de caution et les réserves du locataire affichent et journalisent un enregistrement refusé, saisie conservée
 - Commentaires de sortie des lignes d'inventaire et de surfaces : un enregistrement refusé est affiché et journalisé. Les deux cellules sont fusionnées (`ExitNotesCell`)
 - Correction : effacer (ou rétablir) un commentaire de sortie sans recharger la page n'était pas enregistré
+- Correction : replier une section (ou, pour les commentaires de sortie, passer par « Entrée ») réaffichait l'ancien texte alors que le nouveau était enregistré. La saisie et les messages d'erreur sont désormais conservés au niveau de la vue (`EdlFigeViewPersistence.test.tsx`)
 - `InventoryManagerApartmentSwitch.test.tsx` : délai porté à 20 s (le test dépassait parfois 5 s sur la suite complète)
 - Tests : `installationSave.test.ts`, `EdlFigeView.test.tsx`
 
