@@ -2,6 +2,13 @@
 
 ## [Non publié]
 
+### 2026-12-07 — Paiements : génération groupée des quittances en attente
+- **⚠️ Migration à exécuter manuellement** dans l'éditeur SQL Supabase : `supabase/migrations/20261207_rents_quittance_issued_at.sql`. Elle ajoute `rents.quittance_issued_at` (timestamptz) et marque comme quittancés tous les loyers reçus d'avant décembre 2026. Sans elle, la page Paiements affiche « Quittances en attente indisponibles »
+- Règle : un loyer est « quittance à générer » si `amount_received > 0 AND quittance_issued_at IS NULL`. La quittance porte le montant reçu, une seule par loyer, même payé en plusieurs virements (`lib/pendingQuittances.ts`)
+- **Page Paiements** : nouveau bloc « Quittances en attente » (`PendingQuittancesButton`). Le bouton « Générer les quittances en attente (N) » affiche d'abord la liste des loyers concernés (appartement, locataire, mois, montant reçu), à confirmer. La génération réutilise le flux existant (même PDF, même nom de fichier, brouillon Gmail) puis renseigne `quittance_issued_at`. Elle est idempotente (un loyer déjà quittancé est ignoré) et continue après un échec. Récapitulatif en fin de traitement : générées N, échecs avec leur motif (`generatePendingQuittancesAction`)
+- Les flux existants renseignent aussi `quittance_issued_at` après création du brouillon : le bloc « Générer des quittances » de la page Paiements (seulement pour un loyer reçu) et le bouton « Encaisser et quittance » de la fiche appartement. Si ce marquage échoue, le brouillon est conservé et un avertissement s'affiche
+- Tests : nouveaux `pendingQuittances.test.ts`, `quittancesActions.test.ts`, `PendingQuittancesButton.test.tsx`, `markReceivedAndGenerateQuittance.test.ts` ; `QuittanceButton.test.tsx` et `QuittancesGenerator.test.tsx` mis à jour
+
 ### 2026-12-07 — État des lieux : refus d'enregistrement des notes affichés
 - `updateDepositNotesAction` et `updateTenantNotesExitAction` contrôlent l'erreur de la base et renvoient `{ ok }` / `{ ok, error }`
 - Les notes de caution et les réserves du locataire affichent et journalisent un enregistrement refusé, saisie conservée

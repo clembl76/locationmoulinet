@@ -8,7 +8,7 @@ import { MONTHS_FULL } from '@/lib/monthLabels'
 import { buttonClass } from '@/lib/buttonStyles'
 
 type RentInfo = { month: number; amount_expected: number; amount_received: number | null; is_prorata: boolean }
-type MonthResult = { month: number; ok: boolean; filename?: string; error?: string }
+type MonthResult = { month: number; ok: boolean; filename?: string; error?: string; warning?: string }
 
 function fmtAmount(r: RentInfo) {
   const amount = r.amount_received ?? r.amount_expected
@@ -151,6 +151,9 @@ export default function QuittancesGenerator({ apartments }: { apartments: Apartm
                   </p>
                   {monthResult?.ok === true && (
                     <p className="text-xs text-green-600 mt-0.5">✓ Brouillon créé</p>
+                  )}
+                  {monthResult?.warning && (
+                    <p className="text-xs text-amber-700 mt-0.5">⚠ {monthResult.warning}</p>
                   )}
                   {monthResult?.ok === false && (
                     <p className="text-xs text-red-500 mt-0.5">{monthResult.error}</p>

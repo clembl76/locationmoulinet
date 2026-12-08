@@ -62,6 +62,21 @@ describe('QuittanceButton — génération réussie', () => {
   })
 })
 
+describe('QuittanceButton — avertissement', () => {
+  it("affiche l'avertissement si le loyer n'a pas pu être marqué quittancé", async () => {
+    const user = userEvent.setup()
+    mockMarkReceivedAndGenerateQuittance.mockResolvedValue({
+      ok: true, filename: 'q.pdf', draftId: 'draft-1', warning: 'Loyer non marqué comme quittancé : colonne absente',
+    })
+    render(<QuittanceButton {...defaultProps} />)
+
+    await user.click(screen.getByRole('button', { name: /encaisser et quittance/i }))
+
+    expect(await screen.findByText(/Encaissé · Brouillon Gmail créé/)).toBeInTheDocument()
+    expect(screen.getByText('⚠ Loyer non marqué comme quittancé : colonne absente')).toBeInTheDocument()
+  })
+})
+
 describe('QuittanceButton — erreur', () => {
   it("affiche le message d'erreur renvoyé par l'action", async () => {
     const user = userEvent.setup()

@@ -33,6 +33,7 @@ export default function QuittanceButton({
       <div className="w-full text-sm px-3 py-2 rounded-lg border border-green-200 bg-green-50 text-green-700">
         ✓ Encaissé · Brouillon Gmail créé
         <p className="text-xs text-green-600 mt-0.5 font-mono truncate">{result.filename}</p>
+        {result.warning && <p className="text-xs text-amber-700 mt-1">⚠ {result.warning}</p>}
       </div>
     )
   }
