@@ -2,6 +2,16 @@
 
 ## [Non publié]
 
+### 2026-12-11 — Accessibilité du site public et de l'admin
+- Audit complet : `reports/REPORT_2026-12-11_accessibilite.md` (9 défauts majeurs, 8 mineurs, contre-vérification incluse)
+- **Formulaires** : chaque libellé est relié à son champ (`useId` + `htmlFor`/`id`) dans le formulaire candidat, le formulaire de visite, le nouveau bail, les disponibilités et les panneaux admin (DocuSign, installation, clés, surfaces, inventaire, quittances). Erreurs annoncées (`role="alert"`, `aria-describedby`, `aria-invalid`), confirmations en `role="status"`, questions à choix en `<fieldset>`/`<legend>`
+- **Zones tactiles** : champs, filtres, boutons de suppression, sélecteur FR/EN et boutons de tri à 44 px minimum sur mobile ; règle de base dans `app/globals.css` pour tous les champs de saisie sous 768 px
+- **Contrastes** : `gray-400`, `red-400/500`, `green-600`, `amber-500/600` redéfinis dans `@theme` à la teinte conforme la plus proche (≥ 4,5:1 sur blanc) ; textes informatifs en `gray-300` passés en `gray-400` ; badges rouges sur fond rouge pâle en `red-700`
+- **Clavier et lecteurs d'écran** : dépliage de « Mise en location » et liste des appartements utilisables au clavier (boutons `aria-expanded`, liens, tri avec `aria-sort`) ; menus hamburger avec `aria-expanded`/`aria-controls`, fermeture par Échap, page active signalée (`aria-current`) ; filtres et bascules en `aria-pressed`, interrupteurs de disponibilité en `role="switch"` ; boutons-icônes nommés (« Supprimer … », « Mois précédent ») ; calendrier de visite avec dates complètes ; flèches décoratives masquées
+- **Divers** : `lang` de la page suit le choix FR/EN ; textes alternatifs des photos (« Appartement 24 — photo 1/4 ») ; un seul `h1` sur le tableau de bord ; titres d'accordéon de la fiche appartement corrigés (`<h2><button>`)
+- Non traité : fiche candidat admin (refonte en cours dans une autre branche)
+- Tests : nouveaux cas d'accessibilité dans 23 fichiers de test existants, nouveau `src/context/LanguageContext.test.tsx`
+
 ### 2026-12-07 — Paiements : génération groupée des quittances en attente
 - **⚠️ Migration à exécuter manuellement** dans l'éditeur SQL Supabase : `supabase/migrations/20261207_rents_quittance_issued_at.sql`. Elle ajoute `rents.quittance_issued_at` (timestamptz) et marque comme quittancés tous les loyers reçus d'avant décembre 2026. Sans elle, la page Paiements affiche « Quittances en attente indisponibles »
 - Règle : un loyer est « quittance à générer » si `amount_received > 0 AND quittance_issued_at IS NULL`. La quittance porte le montant reçu, une seule par loyer, même payé en plusieurs virements (`lib/pendingQuittances.ts`)

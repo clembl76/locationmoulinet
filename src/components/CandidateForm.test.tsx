@@ -287,3 +287,142 @@ describe('CandidateForm — message aide bouton désactivé', () => {
     expect(screen.getByText(/précisez si vous avez un garant/i)).toBeInTheDocument()
   })
 })
+
+describe('CandidateForm — accessibilité', () => {
+  function makeFile(name: string, bytes = 1024) {
+    return new File([new Uint8Array(bytes)], name, { type: 'application/pdf' })
+  }
+
+  it('relie chaque libellé à son champ (défaut QA : input.labels.length === 0)', () => {
+    render(<CandidateForm apartments={mockApartments} />)
+    const controls = document.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+      'input:not([type="hidden"]):not([type="file"]):not([type="radio"]), select',
+    )
+    expect(controls.length).toBeGreaterThan(0)
+    controls.forEach(c => expect(c.labels?.length, c.name).toBe(1))
+    expect(screen.getByLabelText(/^Civilité/).tagName).toBe('SELECT')
+    expect(screen.getByLabelText(/^Prénom/)).toHaveAttribute('name', 'first_name')
+    expect(screen.getByLabelText(/^Nom/)).toHaveAttribute('name', 'last_name')
+    expect(screen.getByLabelText(/^Email/)).toHaveAttribute('name', 'email')
+    expect(screen.getByLabelText(/^Téléphone/)).toHaveAttribute('name', 'phone')
+    expect(screen.getByLabelText(/^Date de naissance/)).toHaveAttribute('name', 'birth_date')
+    expect(screen.getByLabelText(/^Lieu de naissance/)).toHaveAttribute('name', 'birth_place')
+    expect(screen.getByLabelText(/^Adresse actuelle/)).toHaveAttribute('name', 'address')
+    expect(screen.getByLabelText(/^Situation familiale/)).toHaveAttribute('name', 'family_status')
+    expect(screen.getByLabelText(/^Date souhaitée/)).toHaveAttribute('name', 'desired_signing_date')
+  })
+
+  it('génère des ids distincts pour le candidat et le garant', async () => {
+    const user = userEvent.setup()
+    render(<CandidateForm apartments={mockApartments} />)
+    await user.click(screen.getByRole('radio', { name: /^oui$/i }))
+    const prenoms = screen.getAllByLabelText(/^Prénom/)
+    expect(prenoms.map(p => p.getAttribute('name'))).toEqual(['first_name', 'g_first_name'])
+    expect(prenoms[0].id).not.toBe(prenoms[1].id)
+  })
+
+  it('donne aux champs une hauteur tactile de 44px (min-h-11, défaut QA : 38px)', () => {
+    render(<CandidateForm apartments={mockApartments} />)
+    expect(screen.getByLabelText(/^Prénom/).className).toContain('min-h-11')
+    expect(screen.getByLabelText(/^Civilité/).className).toContain('min-h-11')
+    expect(screen.getByLabelText(/^Date souhaitée/).className).toContain('min-h-11')
+  })
+
+  it("annonce l'erreur d'email et la rattache au champ (role=alert, aria-describedby, aria-invalid)", async () => {
+    const user = userEvent.setup()
+    render(<CandidateForm apartments={mockApartments} />)
+    const email = screen.getByLabelText(/^Email/)
+    expect(email).not.toHaveAttribute('aria-invalid')
+    await user.type(email, 'pas-un-email')
+    await user.tab()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Adresse email invalide')
+    expect(email).toHaveAttribute('aria-invalid', 'true')
+    expect(email).toHaveAttribute('aria-describedby', alert.id)
+    // La classe d'erreur est conservée par le clonage du contrôle.
+    expect(email.className).toContain('border-red-300')
+  })
+
+  it("retire l'état d'erreur du téléphone une fois corrigé", async () => {
+    const user = userEvent.setup()
+    render(<CandidateForm apartments={mockApartments} />)
+    const phone = screen.getByLabelText(/^Téléphone/)
+    await user.type(phone, '123')
+    await user.tab()
+    expect(phone).toHaveAttribute('aria-invalid', 'true')
+    await user.clear(phone)
+    await user.type(phone, '0612345678')
+    expect(phone).not.toHaveAttribute('aria-invalid')
+    expect(phone).not.toHaveAttribute('aria-describedby')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('regroupe la question du garant dans un fieldset nommé', () => {
+    render(<CandidateForm apartments={mockApartments} />)
+    const group = screen.getByRole('group', { name: /avez-vous un garant/i })
+    expect(group.tagName).toBe('FIELDSET')
+    expect(group).toContainElement(screen.getByRole('radio', { name: /^oui$/i }))
+    expect(group).toContainElement(screen.getByRole('radio', { name: /^non$/i }))
+  })
+
+  it("expose l'appartement sélectionné (aria-pressed)", async () => {
+    const user = userEvent.setup()
+    render(<CandidateForm apartments={mockApartments} />)
+    const card = screen.getByRole('button', { name: /Appartement 101/i })
+    expect(card).toHaveAttribute('aria-pressed', 'false')
+    await user.click(card)
+    expect(card).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('nomme les boutons d\'ajout et de suppression de fichier', async () => {
+    const user = userEvent.setup()
+    render(<CandidateForm apartments={mockApartments} />)
+    await user.click(screen.getByRole('radio', { name: /^non$/i }))
+    expect(screen.getByRole('button', { name: 'Ajouter un fichier — Identité' })).toBeInTheDocument()
+    const fileInputs = document.querySelectorAll('input[type="file"]')
+    await user.upload(fileInputs[0] as HTMLInputElement, makeFile('passeport.pdf'))
+    expect(screen.getByRole('button', { name: 'Ajouter un fichier — Identité (1/5)' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Supprimer passeport.pdf' }))
+    expect(screen.queryByText('passeport.pdf')).not.toBeInTheDocument()
+  })
+
+  it('annonce le refus d\'un fichier trop lourd (role=alert)', async () => {
+    const user = userEvent.setup()
+    render(<CandidateForm apartments={mockApartments} />)
+    await user.click(screen.getByRole('radio', { name: /^non$/i }))
+    const fileInputs = document.querySelectorAll('input[type="file"]')
+    await user.upload(fileInputs[0] as HTMLInputElement, makeFile('gros.pdf', 5 * 1024 * 1024))
+    expect(screen.getByRole('alert')).toHaveTextContent(/fichier trop volumineux/i)
+  })
+
+  it('annonce poliment le récapitulatif des conditions manquantes (aria-live)', () => {
+    render(<CandidateForm apartments={mockApartments} />)
+    expect(screen.getByText(/pour activer le bouton d'envoi/i).parentElement).toHaveAttribute('aria-live', 'polite')
+  })
+
+  async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: /Appartement 101/i }))
+    fireEvent.change(screen.getByLabelText(/^Date souhaitée/), { target: { value: '2099-09-15' } })
+    await user.click(screen.getByRole('radio', { name: /^non$/i }))
+    const fileInputs = document.querySelectorAll('input[type="file"]')
+    await user.upload(fileInputs[0] as HTMLInputElement, makeFile('identite.pdf'))
+    await user.upload(fileInputs[1] as HTMLInputElement, makeFile('revenus.pdf'))
+    fireEvent.submit(screen.getByRole('button', { name: /envoyer/i }).closest('form')!)
+  }
+
+  it("annonce l'erreur serveur (role=alert)", async () => {
+    mockCreateCandidateAction.mockResolvedValueOnce({ ok: false, error: 'Envoi impossible' })
+    const user = userEvent.setup()
+    render(<CandidateForm apartments={mockApartments} />)
+    await fillAndSubmit(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Envoi impossible')
+  })
+
+  it('annonce la confirmation d\'envoi (role=status)', async () => {
+    mockCreateCandidateAction.mockResolvedValueOnce({ ok: true, applicationId: 'app-1' })
+    const user = userEvent.setup()
+    render(<CandidateForm apartments={mockApartments} />)
+    await fillAndSubmit(user)
+    expect(await screen.findByRole('status')).toHaveTextContent(/candidature envoyée/i)
+  })
+})

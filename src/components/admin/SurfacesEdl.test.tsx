@@ -373,3 +373,37 @@ describe('SurfacesEdl — échec du chargement', () => {
     log.mockRestore()
   })
 })
+
+describe('SurfacesEdl — accessibilité', () => {
+  beforeEach(() => {
+    mockGetDistinctNames.mockResolvedValue([])
+    mockGetSurfaces.mockResolvedValue([baseSurface])
+    mockDeleteSurface.mockResolvedValue({ ok: true })
+  })
+
+  it('nomme les champs en ligne et la suppression avec le nom de la surface', async () => {
+    render(<SurfacesEdl apartmentId="apt-1" />)
+    expect(await screen.findByRole('combobox', { name: 'Pièce — Mur' })).toHaveValue('Chambre')
+    expect(screen.getByRole('combobox', { name: 'Matière — Mur' })).toHaveValue('Peinture')
+    expect(screen.getByRole('combobox', { name: 'État — Mur' })).toHaveValue('Bon état')
+    expect(screen.getByRole('textbox', { name: 'Commentaire — Mur' })).toHaveValue('RAS')
+    expect(screen.getByRole('button', { name: 'Supprimer Mur' })).toBeInTheDocument()
+  })
+
+  it("expose l'état de l'accordéon et relie les libellés du formulaire d'ajout", async () => {
+    const user = userEvent.setup()
+    render(<SurfacesEdl apartmentId="apt-1" />)
+    const toggle = screen.getByRole('button', { name: /État des lieux — Surfaces/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await screen.findByText('Mur')
+    await user.click(screen.getByRole('button', { name: '+ Ajouter' }))
+    expect(screen.getByLabelText(/Surface \/ Équipement/).tagName).toBe('SELECT')
+    expect(screen.getByLabelText('Matière').tagName).toBe('SELECT')
+    expect(screen.getByLabelText('Commentaire').tagName).toBe('INPUT')
+    // Le champ de création garde le même libellé.
+    await user.click(screen.getByRole('button', { name: /Créer un nouvel item/ }))
+    expect(screen.getByLabelText(/Surface \/ Équipement/)).toHaveAttribute('type', 'text')
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  })
+})

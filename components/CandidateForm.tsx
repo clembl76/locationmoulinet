@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition, useRef } from 'react'
+import { useState, useTransition, useRef, useId, cloneElement, isValidElement } from 'react'
 import { createCandidateAction, type CandidateResult } from '@/app/candidater/actions'
 import type { CandidateApartment } from '@/lib/adminData'
 import { FAMILY_STATUSES } from '@/lib/familyStatus'
@@ -86,6 +86,16 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   )
 }
 
+type FieldControlProps = {
+  id?: string
+  'aria-invalid'?: boolean
+  'aria-describedby'?: string
+}
+
+// Champ libellé : le <label> est relié à son contrôle unique (input, select, textarea ou
+// SelectInput) via un id généré par useId ; l'erreur éventuelle est annoncée
+// (role="alert") et rattachée au contrôle (aria-describedby + aria-invalid).
+// Pour un groupe de boutons radio, utiliser ChoiceGroup.
 function Field({
   label,
   required,
@@ -95,21 +105,56 @@ function Field({
   label: string
   required?: boolean
   error?: string
-  children: React.ReactNode
+  children: React.ReactElement<FieldControlProps>
 }) {
+  const id = useId()
+  const errorId = `${id}-error`
+  const control = isValidElement(children)
+    ? cloneElement(children, {
+        id,
+        'aria-invalid': error ? true : undefined,
+        'aria-describedby': error ? errorId : undefined,
+      })
+    : children
   return (
     <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">
-        {label}{required && <span className="text-red-400 ml-0.5">*</span>}
+      <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-1">
+        {label}{required && <RequiredMark />}
       </label>
-      {children}
-      {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
+      {control}
+      {error && <p id={errorId} role="alert" className="text-xs text-red-600 mt-1">{error}</p>}
     </div>
   )
 }
 
-const inputCls = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal'
-const inputErrCls = 'w-full border border-red-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-300/30 focus:border-red-400'
+function RequiredMark() {
+  return <span className="text-red-600 ml-0.5" aria-hidden="true">*</span>
+}
+
+// Groupe de choix (radios) : <fieldset> + <legend> pour que la question soit annoncée
+// avec chaque option.
+function ChoiceGroup({
+  legend,
+  required,
+  children,
+}: {
+  legend: string
+  required?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <fieldset>
+      <legend className="block text-sm font-medium text-gray-700 mb-1">
+        {legend}{required && <RequiredMark />}
+      </legend>
+      {children}
+    </fieldset>
+  )
+}
+
+// min-h-11 : zone tactile ≥ 44px (standard mobile d'AGENTS.md).
+const inputCls = 'w-full min-h-11 border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal'
+const inputErrCls = 'w-full min-h-11 border border-red-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-300/30 focus:border-red-400'
 
 function SelectInput(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...props} className={inputCls}>{props.children}</select>
@@ -167,7 +212,7 @@ function FileSection({
     <div className="space-y-2">
       <div>
         <p className="text-sm font-semibold text-gray-700">
-          {title}{required && <span className="text-red-400 ml-0.5">*</span>}
+          {title}{required && <RequiredMark />}
         </p>
         {info && <p className="text-xs text-gray-400 mt-0.5">{info}</p>}
       </div>
@@ -182,8 +227,8 @@ function FileSection({
               <button
                 type="button"
                 onClick={() => removeFile(i)}
-                className="ml-3 text-gray-400 hover:text-red-500 flex-shrink-0 font-bold"
-                aria-label="Supprimer"
+                className="ml-1 -my-1.5 -mr-2 w-11 h-11 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-500 flex-shrink-0 font-bold"
+                aria-label={`Supprimer ${f.name}`}
               >
                 ×
               </button>
@@ -193,7 +238,7 @@ function FileSection({
       )}
 
       {addError && (
-        <p className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">{addError}</p>
+        <p role="alert" className="text-xs text-red-700 bg-red-50 rounded-lg px-3 py-2">{addError}</p>
       )}
 
       {/* Bouton ajouter */}
@@ -210,6 +255,7 @@ function FileSection({
             type="button"
             onClick={() => inputRef.current?.click()}
             className={buttonClass({ variant: 'link' })}
+            aria-label={`Ajouter un fichier — ${title}${files.length > 0 ? ` (${files.length}/${MAX_FILES})` : ''}`}
           >
             + Ajouter un fichier {files.length > 0 ? `(${files.length}/${MAX_FILES})` : ''}
           </button>
@@ -244,6 +290,7 @@ function AptCard({
       type="button"
       onClick={blocked ? undefined : onSelect}
       disabled={blocked}
+      aria-pressed={isSelected}
       className={[
         'w-full text-left p-4 rounded-xl border transition-all',
         isSelected
@@ -470,8 +517,8 @@ export default function CandidateForm({ apartments }: { apartments: CandidateApa
 
   if (result?.ok) {
     return (
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 text-center space-y-3">
-        <div className="text-4xl">✓</div>
+      <div role="status" className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 text-center space-y-3">
+        <div className="text-4xl" aria-hidden="true">✓</div>
         <h2 className="text-xl font-bold text-gray-900">Candidature envoyée !</h2>
         <p className="text-sm text-gray-500">
           Votre dossier a bien été reçu. Nous vous contacterons prochainement.
@@ -548,20 +595,20 @@ export default function CandidateForm({ apartments }: { apartments: CandidateApa
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-6">
         <div>
           <SectionTitle>Garant</SectionTitle>
-          <Field label="Avez-vous un garant ?" required>
+          <ChoiceGroup legend="Avez-vous un garant ?" required>
             <div className="flex gap-4 mt-1">
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <label className="flex items-center gap-2 min-h-11 pr-2 text-sm cursor-pointer">
                 <input type="radio" name="has_guarantor" value="yes" required
                   checked={hasGuarantor === true} onChange={() => setHasGuarantor(true)} />
                 Oui
               </label>
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <label className="flex items-center gap-2 min-h-11 pr-2 text-sm cursor-pointer">
                 <input type="radio" name="has_guarantor" value="no"
                   checked={hasGuarantor === false} onChange={() => setHasGuarantor(false)} />
                 Non
               </label>
             </div>
-          </Field>
+          </ChoiceGroup>
         </div>
 
         {hasGuarantor && (
@@ -672,14 +719,14 @@ export default function CandidateForm({ apartments }: { apartments: CandidateApa
 
       {/* ── Erreur serveur ────────────────────────────────────────────────── */}
       {result && !result.ok && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
+        <div role="alert" className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
           {result.error}
         </div>
       )}
 
       {/* ── Résumé des conditions manquantes ─────────────────────────────── */}
       {!canSubmit && !pending && (
-        <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 space-y-0.5">
+        <div aria-live="polite" className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 space-y-0.5">
           <p className="font-semibold mb-1">Pour activer le bouton d{"'"}envoi :</p>
           {!desiredDate && <p>• Renseignez la date de début souhaitée</p>}
           {!selectedAptId && <p>• Sélectionnez un appartement</p>}

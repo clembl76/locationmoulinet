@@ -33,7 +33,7 @@ type MediaItem =
   | { kind: 'photo'; id: string; name: string; src: string; thumb: string }
   | { kind: 'video'; id: string; name: string; src: string; mimeType: string }
 
-function Gallery({ number }: { number: string }) {
+function Gallery({ number, label, lang }: { number: string; label: string; lang: 'fr' | 'en' }) {
   const [media, setMedia] = useState<MediaItem[] | null>(null)
   const [active, setActive] = useState(0)
 
@@ -72,18 +72,19 @@ function Gallery({ number }: { number: string }) {
       {/* Main viewer */}
       <div className="relative w-full h-[480px] rounded-2xl overflow-hidden bg-black">
         {current.kind === 'photo' ? (
-          <Image src={current.src} alt={current.name} fill
+          <Image src={current.src} alt={`${label} — photo ${active + 1}/${media.length}`} fill
             className="object-contain" sizes="(max-width: 1024px) 100vw, 60vw" unoptimized priority />
         ) : (
           <video
             key={current.src}
             src={current.src}
             controls
+            aria-label={`${label} — ${lang === 'fr' ? 'vidéo' : 'video'} ${active + 1}/${media.length}`}
             className="w-full h-full object-contain"
             preload="metadata"
           />
         )}
-        <div className="absolute bottom-3 right-3 bg-black/50 text-white text-xs px-2 py-1 rounded-full">
+        <div aria-hidden="true" className="absolute bottom-3 right-3 bg-black/50 text-white text-xs px-2 py-1 rounded-full">
           {active + 1} / {media.length}
         </div>
       </div>
@@ -92,15 +93,17 @@ function Gallery({ number }: { number: string }) {
       {media.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {media.map((item, i) => (
-            <button key={item.id} onClick={() => setActive(i)}
+            <button key={item.id} type="button" onClick={() => setActive(i)}
+              aria-label={`${lang === 'fr' ? 'Afficher' : 'Show'} ${item.kind === 'photo' ? 'photo' : (lang === 'fr' ? 'vidéo' : 'video')} ${i + 1}/${media.length}`}
+              aria-pressed={i === active}
               className={`relative flex-shrink-0 w-20 h-16 rounded-lg overflow-hidden border-2 transition-all bg-gray-100 ${
                 i === active ? 'border-teal' : 'border-transparent opacity-60 hover:opacity-100'
               }`}>
               {item.kind === 'photo' ? (
-                <Image src={item.thumb} alt={item.name} fill className="object-cover" sizes="80px" unoptimized />
+                <Image src={item.thumb} alt="" fill className="object-cover" sizes="80px" unoptimized />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-gray-800">
-                  <svg className="w-7 h-7 text-white opacity-80" fill="currentColor" viewBox="0 0 24 24">
+                  <svg aria-hidden="true" className="w-7 h-7 text-white opacity-80" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M8 5v14l11-7z" />
                   </svg>
                 </div>
@@ -119,20 +122,23 @@ function Accordion({ title, content }: { title: string; content: string }) {
   const [open, setOpen] = useState(true)
   return (
     <div className="py-6 border-t border-gray-100">
-      <button
-        type="button"
-        onClick={() => setOpen(v => !v)}
-        className="w-full flex items-center justify-between text-left"
-        aria-expanded={open}
-      >
-        <h2 className="font-semibold text-gray-900">{title}</h2>
-        <svg
-          className={`w-4 h-4 text-gray-400 transition-transform flex-shrink-0 ${open ? 'rotate-180' : ''}`}
-          fill="none" stroke="currentColor" viewBox="0 0 24 24"
+      <h2 className="font-semibold text-gray-900">
+        <button
+          type="button"
+          onClick={() => setOpen(v => !v)}
+          className="w-full min-h-11 flex items-center justify-between text-left"
+          aria-expanded={open}
         >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M6 9l6 6 6-6" />
-        </svg>
-      </button>
+          {title}
+          <svg
+            aria-hidden="true"
+            className={`w-4 h-4 text-gray-400 transition-transform flex-shrink-0 ${open ? 'rotate-180' : ''}`}
+            fill="none" stroke="currentColor" viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      </h2>
       {open && (
         <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line mt-4">{content}</p>
       )}
@@ -221,7 +227,7 @@ export default function ApartmentDetail({ apartment }: { apartment: ApartmentDet
       {/* Top bar */}
       <div className="bg-white border-b border-gray-100 sticky top-0 z-50">
         <div className="max-w-2xl mx-auto px-4 sm:px-6 h-14 flex items-center">
-          <Link href="/" className="text-sm text-gray-900 hover:text-teal font-medium transition-colors">
+          <Link href="/" className="inline-flex items-center min-h-11 text-sm text-gray-900 hover:text-teal font-medium transition-colors">
             {t.back}
           </Link>
         </div>
@@ -230,7 +236,7 @@ export default function ApartmentDetail({ apartment }: { apartment: ApartmentDet
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8">
         {/* Gallery */}
         <div className="mb-8">
-          <Gallery number={apartment.number} />
+          <Gallery number={apartment.number} label={`${t.apt} ${apartment.number}`} lang={lang} />
         </div>
 
         {/* Title + status badge */}

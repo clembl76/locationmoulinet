@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useId, useState, useTransition } from 'react'
 import { updateDocusignUrlsAction } from '@/app/admin/apartments/[number]/actions'
 import { buttonClass } from '@/lib/buttonStyles'
 
@@ -29,6 +29,7 @@ export default function DocusignUrls({
   initialLeaseUrl: string | null
   initialEdlUrl: string | null
 }) {
+  const uid = useId()
   const [leaseUrl, setLeaseUrl] = useState(initialLeaseUrl ?? '')
   const [edlUrl, setEdlUrl]     = useState(initialEdlUrl ?? '')
   const [saved, setSaved]       = useState(false)
@@ -63,8 +64,8 @@ export default function DocusignUrls({
   return (
     <div className="space-y-3">
       <div className="space-y-1">
-        <label className="block text-xs text-gray-500">Lien Bail (Docusign)</label>
-        <input
+        <label htmlFor={`${uid}-f1`} className="block text-xs text-gray-500">Lien Bail (Docusign)</label>
+        <input id={`${uid}-f1`}
           value={leaseUrl}
           onChange={e => setLeaseUrl(e.target.value)}
           placeholder="https://apps.docusign.com/send/documents/details/… ou UUID"
@@ -79,8 +80,8 @@ export default function DocusignUrls({
       </div>
 
       <div className="space-y-1">
-        <label className="block text-xs text-gray-500">Lien EDL d{"'"}entrée (Docusign)</label>
-        <input
+        <label htmlFor={`${uid}-f2`} className="block text-xs text-gray-500">Lien EDL d{"'"}entrée (Docusign)</label>
+        <input id={`${uid}-f2`}
           value={edlUrl}
           onChange={e => setEdlUrl(e.target.value)}
           placeholder="https://apps.docusign.com/send/documents/details/… ou UUID"
@@ -103,7 +104,7 @@ export default function DocusignUrls({
           Enregistrer
         </button>
         {saved && <span className="text-xs text-green-600 font-medium">Sauvegardé</span>}
-        {error && <span className="text-xs text-red-500">{error}</span>}
+        {error && <span role="alert" className="text-xs text-red-500">{error}</span>}
       </div>
     </div>
   )

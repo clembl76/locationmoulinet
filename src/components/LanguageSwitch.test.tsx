@@ -38,3 +38,26 @@ describe('LanguageSwitch', () => {
     expect(screen.getByText('FR').className).toContain('text-gray-400')
   })
 })
+
+describe('LanguageSwitch — accessibilité', () => {
+  it('regroupe les boutons sous un nom et expose la langue active (aria-pressed)', () => {
+    vi.mocked(useLang).mockReturnValue({ lang: 'fr', setLang: mockSetLang })
+    render(<LanguageSwitch />)
+    expect(screen.getByRole('group', { name: 'Langue / Language' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'FR' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'EN' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('déclare la langue de chaque libellé et un titre explicite', () => {
+    render(<LanguageSwitch />)
+    expect(screen.getByRole('button', { name: 'FR' })).toHaveAttribute('lang', 'fr')
+    expect(screen.getByRole('button', { name: 'EN' })).toHaveAttribute('lang', 'en')
+    expect(screen.getByRole('button', { name: 'EN' })).toHaveAttribute('title', 'English')
+  })
+
+  it('donne une zone tactile de 44px aux boutons', () => {
+    render(<LanguageSwitch />)
+    expect(screen.getByRole('button', { name: 'FR' }).className).toContain('min-h-11')
+    expect(screen.getByRole('button', { name: 'FR' }).className).toContain('min-w-11')
+  })
+})

@@ -80,3 +80,16 @@ describe('DashboardAnnualClient — filtres partagés entre le graphique et les 
     expect(screen.getByText('1.5 ans')).toBeInTheDocument()
   })
 })
+
+describe('DashboardAnnualClient — accessibilité', () => {
+  it("expose l'état des filtres (aria-pressed)", async () => {
+    const user = userEvent.setup()
+    render(<DashboardAnnualClient {...defaultProps} />)
+    const hc = screen.getByRole('button', { name: 'Loyers HC' })
+    expect(hc).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Loyers CC' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(hc)
+    expect(hc).toHaveAttribute('aria-pressed', 'true')
+    expect(hc).toHaveAttribute('type', 'button')
+  })
+})

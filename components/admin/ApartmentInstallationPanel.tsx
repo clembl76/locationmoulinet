@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useKeyedLoad } from '@/lib/useKeyedLoad'
 import {
   getInstallationAction,
@@ -23,6 +23,7 @@ EAU
  m3`
 
 export default function ApartmentInstallationPanel({ apartmentId }: { apartmentId: string }) {
+  const uid = useId()
   const [open, setOpen] = useState(true)
   const [installation, setInstallation] = useState<EdlInstallation | null>(null)
   const [editing, setEditing] = useState(false)
@@ -124,10 +125,12 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
       <div className={`px-6 py-4 flex items-center justify-between ${open ? 'border-b border-gray-100' : ''}`}>
         <button
+          type="button"
           onClick={() => setOpen(v => !v)}
-          className="flex items-center gap-2 text-base font-semibold text-gray-900 hover:text-teal transition-colors"
+          aria-expanded={open}
+          className="flex items-center gap-2 min-h-11 text-base font-semibold text-gray-900 hover:text-teal transition-colors"
         >
-          <span className="text-xs text-gray-400">{open ? '▼' : '▶'}</span>
+          <span className="text-xs text-gray-400" aria-hidden="true">{open ? '▼' : '▶'}</span>
           Installations
         </button>
         {open && !loading && !loadError && !editing && (
@@ -144,7 +147,7 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
         loading ? (
           <p className="text-sm text-gray-400 p-6">Chargement…</p>
         ) : loadError ? (
-          <p className="text-sm text-red-500 p-6">Impossible de charger les installations : {loadError}</p>
+          <p role="alert" className="text-sm text-red-500 p-6">Impossible de charger les installations : {loadError}</p>
         ) : (
           <div className="p-6 space-y-4">
             {/* Eau chaude / Chauffage */}
@@ -152,8 +155,8 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
               <div className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">Eau chaude</label>
-                    <input
+                    <label htmlFor={`${uid}-f1`} className="block text-xs font-semibold text-gray-500 mb-1">Eau chaude</label>
+                    <input id={`${uid}-f1`}
                       type="text"
                       value={draftHot}
                       onChange={e => setDraftHot(e.target.value)}
@@ -162,8 +165,8 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">Chauffage</label>
-                    <input
+                    <label htmlFor={`${uid}-f2`} className="block text-xs font-semibold text-gray-500 mb-1">Chauffage</label>
+                    <input id={`${uid}-f2`}
                       type="text"
                       value={draftHeating}
                       onChange={e => setDraftHeating(e.target.value)}
@@ -206,7 +209,7 @@ export default function ApartmentInstallationPanel({ apartmentId }: { apartmentI
                     )}
                   </div>
                 ) : (
-                  <p className="text-sm text-gray-300 italic">Non renseigné</p>
+                  <p className="text-sm text-gray-400 italic">Non renseigné</p>
                 )}
               </div>
             )}

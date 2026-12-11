@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useId, useState, useEffect, useMemo } from 'react'
 import { useKeyedLoad } from '@/lib/useKeyedLoad'
 import type { SurfaceRow } from '@/app/admin/inventory/surfacesActions'
 import {
@@ -47,28 +47,28 @@ function SurfaceRow({
     <tr className="border-t border-gray-50 hover:bg-gray-50/50">
       <td className="px-4 py-2.5 font-medium text-sm text-gray-900">{row.surface}</td>
       <td className="px-3 py-2.5">
-        <select value={room} onChange={e => { setRoom(e.target.value); setDirty(true) }}
+        <select aria-label={`Pièce — ${row.surface}`} value={room} onChange={e => { setRoom(e.target.value); setDirty(true) }}
           className={inputCls + ' w-full'}>
           <option value="">—</option>
           {ROOMS.map(r => <option key={r} value={r}>{r}</option>)}
         </select>
       </td>
       <td className="px-3 py-2.5">
-        <select value={material} onChange={e => { setMaterial(e.target.value); setDirty(true) }}
+        <select aria-label={`Matière — ${row.surface}`} value={material} onChange={e => { setMaterial(e.target.value); setDirty(true) }}
           className={inputCls + ' w-full'}>
           <option value="">—</option>
           {SURFACE_MATERIALS.map(m => <option key={m} value={m}>{m}</option>)}
         </select>
       </td>
       <td className="px-3 py-2.5">
-        <select value={condition} onChange={e => { setCondition(e.target.value); setDirty(true) }}
+        <select aria-label={`État — ${row.surface}`} value={condition} onChange={e => { setCondition(e.target.value); setDirty(true) }}
           className={inputCls + ' w-full'}>
           <option value="">—</option>
           {CONDITIONS.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
       </td>
       <td className="px-3 py-2.5">
-        <input type="text" value={notes} placeholder="Commentaire…"
+        <input type="text" value={notes} placeholder="Commentaire…" aria-label={`Commentaire — ${row.surface}`}
           onChange={e => { setNotes(e.target.value); setDirty(true) }}
           className={inputCls + ' w-full'} />
       </td>
@@ -79,9 +79,10 @@ function SurfaceRow({
             {saving ? '…' : 'Enregistrer'}
           </button>
         )}
-        <button onClick={() => onDelete(row.id)}
-          className="text-xs text-red-400 hover:text-red-600 transition-colors" title="Supprimer">
-          ✕
+        <button type="button" onClick={() => onDelete(row.id)}
+          className="inline-flex items-center justify-center min-w-11 min-h-11 md:min-w-0 md:min-h-0 text-xs text-red-400 hover:text-red-600 transition-colors" title="Supprimer"
+          aria-label={`Supprimer ${row.surface}`}>
+          <span aria-hidden="true">✕</span>
         </button>
       </td>
     </tr>
@@ -91,6 +92,7 @@ function SurfaceRow({
 // ─── Composant principal ──────────────────────────────────────────────────────
 
 export default function SurfacesEdl({ apartmentId }: { apartmentId: string }) {
+  const uid = useId()
   const [surfaces, setSurfaces] = useState<SurfaceRow[]>([])
   const [open, setOpen] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
@@ -175,10 +177,12 @@ export default function SurfacesEdl({ apartmentId }: { apartmentId: string }) {
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
       <div className={`px-6 py-4 flex items-center justify-between ${open ? 'border-b border-gray-100' : ''}`}>
         <button
+          type="button"
           onClick={() => setOpen(v => !v)}
-          className="flex items-center gap-2 text-base font-semibold text-gray-900 hover:text-teal transition-colors"
+          aria-expanded={open}
+          className="flex items-center gap-2 min-h-11 text-base font-semibold text-gray-900 hover:text-teal transition-colors"
         >
-          <span className="text-xs text-gray-400">{open ? '▼' : '▶'}</span>
+          <span className="text-xs text-gray-400" aria-hidden="true">{open ? '▼' : '▶'}</span>
           État des lieux — Surfaces & équipements
           {surfaces.length > 0 && (
             <span className="text-sm font-normal text-gray-400">{surfaces.length}</span>
@@ -195,7 +199,7 @@ export default function SurfacesEdl({ apartmentId }: { apartmentId: string }) {
       {open && (loading ? (
         <p className="text-sm text-gray-400 p-6">Chargement…</p>
       ) : loadError ? (
-        <p className="text-sm text-red-500 p-6">Impossible de charger les surfaces : {loadError}</p>
+        <p role="alert" className="text-sm text-red-500 p-6">Impossible de charger les surfaces : {loadError}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm" style={{ minWidth: 780 }}>
@@ -216,9 +220,9 @@ export default function SurfacesEdl({ apartmentId }: { apartmentId: string }) {
                   <td colSpan={6} className="px-4 py-3">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs text-gray-500 mb-1">Surface / Équipement *</label>
+                        <label htmlFor={`${uid}-f1`} className="block text-xs text-gray-500 mb-1">Surface / Équipement *</label>
                         {showCreate ? (
-                          <input
+                          <input id={`${uid}-f1`}
                             type="text"
                             value={customName}
                             onChange={e => setCustomName(e.target.value)}
@@ -227,7 +231,7 @@ export default function SurfacesEdl({ apartmentId }: { apartmentId: string }) {
                             data-testid="custom-surface-input"
                           />
                         ) : (
-                          <select value={newSurface} onChange={e => setNewSurface(e.target.value)}
+                          <select id={`${uid}-f1`} value={newSurface} onChange={e => setNewSurface(e.target.value)}
                             className={inputCls + ' w-full'}>
                             {allSurfaceTypes.map(s => <option key={s} value={s}>{s}</option>)}
                           </select>
@@ -241,36 +245,36 @@ export default function SurfacesEdl({ apartmentId }: { apartmentId: string }) {
                         </button>
                       </div>
                       <div>
-                        <label className="block text-xs text-gray-500 mb-1">Pièce</label>
-                        <select value={newRoom} onChange={e => setNewRoom(e.target.value)}
+                        <label htmlFor={`${uid}-f2`} className="block text-xs text-gray-500 mb-1">Pièce</label>
+                        <select id={`${uid}-f2`} value={newRoom} onChange={e => setNewRoom(e.target.value)}
                           className={inputCls + ' w-full'}>
                           <option value="">—</option>
                           {ROOMS.map(r => <option key={r} value={r}>{r}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs text-gray-500 mb-1">Matière</label>
-                        <select value={newMaterial} onChange={e => setNewMaterial(e.target.value)}
+                        <label htmlFor={`${uid}-f3`} className="block text-xs text-gray-500 mb-1">Matière</label>
+                        <select id={`${uid}-f3`} value={newMaterial} onChange={e => setNewMaterial(e.target.value)}
                           className={inputCls + ' w-full'}>
                           <option value="">—</option>
                           {SURFACE_MATERIALS.map(m => <option key={m} value={m}>{m}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs text-gray-500 mb-1">État</label>
-                        <select value={newCondition} onChange={e => setNewCondition(e.target.value)}
+                        <label htmlFor={`${uid}-f4`} className="block text-xs text-gray-500 mb-1">État</label>
+                        <select id={`${uid}-f4`} value={newCondition} onChange={e => setNewCondition(e.target.value)}
                           className={inputCls + ' w-full'}>
                           <option value="">—</option>
                           {CONDITIONS.map(c => <option key={c} value={c}>{c}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs text-gray-500 mb-1">Commentaire</label>
-                        <input type="text" value={newNotes} placeholder="Commentaire libre…"
+                        <label htmlFor={`${uid}-f5`} className="block text-xs text-gray-500 mb-1">Commentaire</label>
+                        <input id={`${uid}-f5`} type="text" value={newNotes} placeholder="Commentaire libre…"
                           onChange={e => setNewNotes(e.target.value)} className={inputCls + ' w-full'} />
                       </div>
                     </div>
-                    {addError && <p className="text-xs text-red-500 mt-2">{addError}</p>}
+                    {addError && <p role="alert" className="text-xs text-red-500 mt-2">{addError}</p>}
                     <div className="flex gap-2 mt-3">
                       <button onClick={handleAdd} disabled={adding}
                         className={buttonClass()}>

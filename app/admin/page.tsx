@@ -199,6 +199,9 @@ export default async function AdminDashboard() {
 
   return (
     <div className="space-y-8">
+      {/* Titre de page pour les lecteurs d'écran : le premier titre visible est un h2. */}
+      <h1 className="sr-only">Tableau de bord</h1>
+
       {/* Mois en cours (fusionné depuis /admin/mois) */}
       <h2 className="text-lg font-bold text-gray-900">Mois en cours</h2>
 
@@ -240,7 +243,7 @@ export default async function AdminDashboard() {
 
       <MoisLoyersClient apartments={apartments} mois={mois} />
 
-      <h1 className="text-2xl font-bold text-gray-900">Tableau de bord annuel</h1>
+      <h2 className="text-2xl font-bold text-gray-900">Tableau de bord annuel</h2>
 
       {/* CA encaissé + Indicateurs annuels — filtres (bâtiment/CC-HC) partagés entre les deux */}
       <DashboardAnnualClient

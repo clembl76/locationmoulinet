@@ -66,8 +66,7 @@ describe('AvailabilityManager — paramètres généraux', () => {
     mockSetVisitActive.mockResolvedValue({ ok: true })
     render(<AvailabilityManager settings={settings} rules={rules} exceptions={exceptions} />)
 
-    const toggles = screen.getAllByRole('button').filter(b => b.className.includes('rounded-full') && b.className.includes('h-6'))
-    await user.click(toggles[0])
+    await user.click(screen.getByRole('switch', { name: 'Visites activées' }))
 
     await waitFor(() => expect(mockSetVisitActive).toHaveBeenCalledWith(false))
   })
@@ -144,5 +143,66 @@ describe('AvailabilityManager — contact', () => {
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 
     expect(await screen.findByText('Erreur réseau')).toBeInTheDocument()
+  })
+})
+
+describe('AvailabilityManager — accessibilité', () => {
+  it('expose les interrupteurs comme des switchs nommés avec leur état', () => {
+    render(<AvailabilityManager settings={settings} rules={rules} exceptions={exceptions} />)
+    expect(screen.getByRole('switch', { name: 'Visites activées' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('switch', { name: 'Candidatures activées' })).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it("bascule aria-checked au clic sur l'interrupteur des candidatures", async () => {
+    const user = userEvent.setup()
+    mockSetCandidatureActive.mockResolvedValue({ ok: true })
+    render(<AvailabilityManager settings={settings} rules={rules} exceptions={exceptions} />)
+    const sw = screen.getByRole('switch', { name: 'Candidatures activées' })
+    await user.click(sw)
+    expect(sw).toHaveAttribute('aria-checked', 'true')
+    await waitFor(() => expect(mockSetCandidatureActive).toHaveBeenCalledWith(true))
+  })
+
+  it('nomme la durée de créneau et les champs de contact', () => {
+    render(<AvailabilityManager settings={settings} rules={rules} exceptions={exceptions} />)
+    expect(screen.getByRole('combobox', { name: "Durée d'un créneau" })).toHaveValue('30')
+    expect(screen.getByLabelText('Nom / Prénom')).toHaveValue('Clémentine Blanchon')
+    expect(screen.getByLabelText('Téléphone')).toHaveValue('06 28 07 67 29')
+    expect(screen.getByLabelText('Email')).toHaveValue('location.moulinet@gmail.com')
+    expect(screen.getByLabelText('Site web')).toHaveValue('')
+  })
+
+  it('nomme les heures de début et de fin de chaque jour', () => {
+    render(<AvailabilityManager settings={settings} rules={rules} exceptions={exceptions} />)
+    expect(screen.getByLabelText('Début de la nouvelle plage du lundi')).toHaveValue('09:00')
+    expect(screen.getByLabelText('Fin de la nouvelle plage du dimanche')).toHaveValue('12:00')
+  })
+
+  it('nomme les champs de nouvelle exception', () => {
+    render(<AvailabilityManager settings={settings} rules={rules} exceptions={exceptions} />)
+    expect(screen.getByLabelText("Date de l'exception")).toHaveAttribute('type', 'date')
+    expect(screen.getByLabelText("Motif de l'exception (optionnel)")).toHaveAttribute('type', 'text')
+    expect(screen.getByLabelText('Début de la plage bloquée (optionnel)')).toHaveAttribute('type', 'time')
+    expect(screen.getByLabelText('Fin de la plage bloquée (optionnel)')).toHaveAttribute('type', 'time')
+  })
+
+  it('nomme précisément les boutons de suppression', async () => {
+    const user = userEvent.setup()
+    mockDeleteException.mockResolvedValue(undefined)
+    render(<AvailabilityManager settings={settings} rules={rules} exceptions={exceptions} />)
+    expect(screen.getByRole('button', { name: 'Supprimer la plage 09:00–12:00 du lundi' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: "Supprimer l'exception du 25 décembre 2026" }))
+    await waitFor(() => expect(mockDeleteException).toHaveBeenCalledWith('e1'))
+  })
+
+  it("annonce l'erreur d'enregistrement du contact (role=alert) et la confirmation (role=status)", async () => {
+    const user = userEvent.setup()
+    mockUpdateContact.mockResolvedValueOnce({ ok: false, error: 'Erreur réseau' })
+    render(<AvailabilityManager settings={settings} rules={rules} exceptions={exceptions} />)
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Erreur réseau')
+    mockUpdateContact.mockResolvedValueOnce({ ok: true })
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Sauvegardé')
   })
 })

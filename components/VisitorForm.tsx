@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition, useMemo } from 'react'
+import { useState, useTransition, useMemo, useId } from 'react'
 import { createVisitorAction, getAvailableSlotsAction, type BookingResult } from '@/app/visiter/actions'
 import type { AvailableApartment, VisitAvailabilityRule } from '@/lib/adminData'
 import { MONTHS_FULL } from '@/lib/monthLabels'
@@ -53,19 +53,24 @@ function fmtShortDate(iso: string) {
 
 // ─── Small UI components ──────────────────────────────────────────────────────
 
-function Label({ children, required }: { children: React.ReactNode; required?: boolean }) {
+function RequiredMark() {
+  return <span className="text-red-600 ml-0.5" aria-hidden="true">*</span>
+}
+
+function Label({ children, required, htmlFor }: { children: React.ReactNode; required?: boolean; htmlFor: string }) {
   return (
-    <label className="block text-sm font-medium text-gray-700 mb-1">
-      {children}{required && <span className="text-red-400 ml-0.5">*</span>}
+    <label htmlFor={htmlFor} className="block text-sm font-medium text-gray-700 mb-1">
+      {children}{required && <RequiredMark />}
     </label>
   )
 }
 
+// min-h-11 : zone tactile ≥ 44px (standard mobile d'AGENTS.md).
 function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...props}
-      className={`w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal transition-colors ${props.className ?? ''}`}
+      className={`w-full min-h-11 border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal transition-colors ${props.className ?? ''}`}
     />
   )
 }
@@ -74,38 +79,47 @@ function SelectEl(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
       {...props}
-      className={`w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal bg-white transition-colors ${props.className ?? ''}`}
+      className={`w-full min-h-11 border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal bg-white transition-colors ${props.className ?? ''}`}
     />
   )
 }
 
-function FieldError({ msg }: { msg: string }) {
-  return <p className="text-xs text-red-500 mt-1">{msg}</p>
+function FieldError({ msg, id }: { msg: string; id: string }) {
+  return <p id={id} role="alert" className="text-xs text-red-600 mt-1">{msg}</p>
 }
 
 function WarningBox({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex gap-2 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-800 mt-3">
-      <span className="shrink-0 mt-0.5">⚠</span>
+    <div role="status" className="flex gap-2 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-800 mt-3">
+      <span className="shrink-0 mt-0.5" aria-hidden="true">⚠</span>
       <span>{children}</span>
     </div>
   )
 }
 
+// Groupe de choix exclusifs : <fieldset>/<legend> pour que la question soit annoncée
+// avec chaque option ; les radios natifs sont masqués (sr-only), le focus clavier est
+// donc reporté sur la pastille (has-[:focus-visible]).
 function RadioGroup<T extends string>({
-  name, value, options, onChange,
+  legend, required, name, value, options, onChange,
 }: {
+  legend: string
+  required?: boolean
   name: string
   value: T | ''
   options: { value: T; label: string }[]
   onChange: (v: T) => void
 }) {
   return (
+    <fieldset>
+      <legend className="block text-sm font-medium text-gray-700 mb-1">
+        {legend}{required && <RequiredMark />}
+      </legend>
     <div className="flex flex-wrap gap-3 mt-1">
       {options.map(opt => (
         <label
           key={opt.value}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-full border cursor-pointer transition-colors text-sm select-none ${
+          className={`flex items-center gap-2 min-h-11 px-4 py-2.5 rounded-full border cursor-pointer transition-colors text-sm select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-teal ${
             value === opt.value
               ? 'border-teal bg-teal/10 font-medium text-teal'
               : 'border-gray-200 hover:border-gray-300 text-gray-700'
@@ -123,6 +137,7 @@ function RadioGroup<T extends string>({
         </label>
       ))}
     </div>
+    </fieldset>
   )
 }
 
@@ -218,24 +233,26 @@ function CalendarPicker({
             type="button"
             onClick={prevMonth}
             disabled={!canGoPrev}
-            className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed text-gray-600 text-lg leading-none"
+            aria-label="Mois précédent"
+            className="w-11 h-11 -m-2 flex items-center justify-center rounded-full hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed text-gray-600 text-lg leading-none"
           >
-            ‹
+            <span aria-hidden="true">‹</span>
           </button>
-          <span className="text-sm font-semibold text-gray-800">
+          <span className="text-sm font-semibold text-gray-800" aria-live="polite">
             {MONTHS_FULL[viewMonth]} {viewYear}
           </span>
           <button
             type="button"
             onClick={nextMonth}
-            className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-gray-200 text-gray-600 text-lg leading-none"
+            aria-label="Mois suivant"
+            className="w-11 h-11 -m-2 flex items-center justify-center rounded-full hover:bg-gray-200 text-gray-600 text-lg leading-none"
           >
-            ›
+            <span aria-hidden="true">›</span>
           </button>
         </div>
 
-        {/* Weekday labels */}
-        <div className="grid grid-cols-7 mb-1">
+        {/* Weekday labels — décoratifs : chaque jour porte sa date complète en aria-label */}
+        <div className="grid grid-cols-7 mb-1" aria-hidden="true">
           {DAYS_FR.map(d => (
             <div key={d} className="text-center text-xs font-semibold text-gray-400 py-1">
               {d}
@@ -247,7 +264,7 @@ function CalendarPicker({
         <div className="grid grid-cols-7 gap-y-0.5">
           {cells.map((cell, i) => {
             if (!cell.own) {
-              return <div key={i} className="h-9 flex items-center justify-center text-sm text-gray-300">{cell.day}</div>
+              return <div key={i} aria-hidden="true" className="h-11 flex items-center justify-center text-sm text-gray-300">{cell.day}</div>
             }
             const isPast        = cell.dateStr < todayStr
             const isUnavailable = !isPast && !isDateAvailable(cell.dateStr)
@@ -260,8 +277,11 @@ function CalendarPicker({
                 key={i}
                 type="button"
                 disabled={isDisabled}
+                aria-label={fmtDate(cell.dateStr)}
+                aria-pressed={isSelected}
+                aria-current={isToday ? 'date' : undefined}
                 onClick={() => { onDateChange(cell.dateStr); onTimeChange('') }}
-                className={`h-9 flex items-center justify-center text-sm rounded-lg transition-colors mx-0.5
+                className={`h-11 flex items-center justify-center text-sm rounded-lg transition-colors mx-0.5
                   ${isDisabled  ? 'text-gray-300 cursor-not-allowed' :
                     isSelected  ? 'bg-gray-900 text-white font-semibold' :
                     isToday     ? 'ring-1 ring-teal text-teal font-semibold hover:bg-teal/10' :
@@ -281,19 +301,20 @@ function CalendarPicker({
           <>
             <p className="text-xs font-semibold text-gray-500 mb-2 capitalize">{fmtDate(selectedDate)}</p>
             {loadingSlots ? (
-              <p className="text-xs text-gray-400 mt-4 text-center">Chargement…</p>
+              <p role="status" className="text-xs text-gray-400 mt-4 text-center">Chargement…</p>
             ) : slots.length === 0 ? (
-              <p className="text-xs text-gray-400 mt-4 text-center leading-relaxed">
+              <p role="status" className="text-xs text-gray-400 mt-4 text-center leading-relaxed">
                 Aucun créneau<br />disponible ce jour
               </p>
             ) : (
-              <div className="overflow-y-auto max-h-72 space-y-1 pr-1">
+              <div role="group" aria-label={`Créneaux du ${fmtDate(selectedDate)}`} className="overflow-y-auto max-h-72 space-y-1 pr-1">
                 {slots.map(t => (
                   <button
                     key={t}
                     type="button"
                     onClick={() => onTimeChange(t)}
-                    className={`w-full text-sm py-2 rounded-lg border transition-colors ${
+                    aria-pressed={selectedTime === t}
+                    className={`w-full min-h-11 text-sm py-2 rounded-lg border transition-colors ${
                       selectedTime === t
                         ? 'bg-gray-900 text-white border-gray-900 font-medium'
                         : 'bg-white border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-gray-50'
@@ -362,11 +383,11 @@ function AptCard({
         href={`/apartments/${apt.number}`}
         target="_blank"
         rel="noopener noreferrer"
-        className={`text-xs text-teal hover:underline px-3 py-1.5 rounded-b-xl border-x border-b transition-colors ${
+        className={`flex items-center min-h-11 text-xs text-teal hover:underline px-3 py-1.5 rounded-b-xl border-x border-b transition-colors ${
           isSelected ? 'border-teal bg-teal/10' : 'border-gray-200 hover:border-gray-300 bg-gray-50'
         }`}
       >
-        Voir la fiche →
+        Voir la fiche<span className="sr-only"> du logement n°{apt.number} (nouvel onglet)</span>{' '}<span aria-hidden="true">→</span>
       </a>
     </div>
   )
@@ -383,6 +404,21 @@ export default function VisitorForm({
 }) {
   const [pending, startTransition] = useTransition()
   const [result, setResult] = useState<BookingResult | null>(null)
+
+  // Ids reliant chaque <label> à son champ et chaque message d'erreur à son champ.
+  const uid = useId()
+  const ids = {
+    firstName: `${uid}-first-name`,
+    lastName: `${uid}-last-name`,
+    email: `${uid}-email`,
+    emailError: `${uid}-email-error`,
+    phone: `${uid}-phone`,
+    phoneError: `${uid}-phone-error`,
+    studiesAt: `${uid}-studies-at`,
+    income: `${uid}-income`,
+    duration: `${uid}-duration`,
+    comments: `${uid}-comments`,
+  }
 
   const [firstName, setFirstName]   = useState('')
   const [lastName, setLastName]     = useState('')
@@ -515,9 +551,9 @@ export default function VisitorForm({
     ].filter(Boolean)
 
     return (
-      <div className="space-y-6">
+      <div role="status" className="space-y-6">
         <div className="flex items-center gap-3">
-          <span className="text-3xl text-green-600">✓</span>
+          <span className="text-3xl text-green-600" aria-hidden="true">✓</span>
           <h2 className="text-xl font-bold text-gray-900">Rendez-vous confirmé !</h2>
         </div>
 
@@ -580,36 +616,42 @@ export default function VisitorForm({
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <Label required>Prénom</Label>
-            <Input value={firstName} onChange={e => setFirstName(e.target.value)} required placeholder="Paul" />
+            <Label required htmlFor={ids.firstName}>Prénom</Label>
+            <Input id={ids.firstName} value={firstName} onChange={e => setFirstName(e.target.value)} required placeholder="Paul" />
           </div>
           <div>
-            <Label required>Nom</Label>
-            <Input value={lastName} onChange={e => setLastName(e.target.value)} required placeholder="MARTIN" />
+            <Label required htmlFor={ids.lastName}>Nom</Label>
+            <Input id={ids.lastName} value={lastName} onChange={e => setLastName(e.target.value)} required placeholder="MARTIN" />
           </div>
           <div>
-            <Label required>Email</Label>
+            <Label required htmlFor={ids.email}>Email</Label>
             <Input
+              id={ids.email}
               type="email"
               value={email}
               onChange={e => { setEmail(e.target.value); if (emailError) validateEmail(e.target.value) }}
               onBlur={e => validateEmail(e.target.value)}
               required
               placeholder="paul@exemple.fr"
+              aria-invalid={emailError ? true : undefined}
+              aria-describedby={emailError ? ids.emailError : undefined}
             />
-            {emailError && <FieldError msg={emailError} />}
+            {emailError && <FieldError id={ids.emailError} msg={emailError} />}
           </div>
           <div>
-            <Label required>Téléphone</Label>
+            <Label required htmlFor={ids.phone}>Téléphone</Label>
             <Input
+              id={ids.phone}
               type="tel"
               value={phone}
               onChange={e => { setPhone(e.target.value); if (phoneError) validatePhone(e.target.value) }}
               onBlur={e => validatePhone(e.target.value)}
               required
               placeholder="06 12 34 56 78"
+              aria-invalid={phoneError ? true : undefined}
+              aria-describedby={phoneError ? ids.phoneError : undefined}
             />
-            {phoneError && <FieldError msg={phoneError} />}
+            {phoneError && <FieldError id={ids.phoneError} msg={phoneError} />}
           </div>
         </div>
       </section>
@@ -621,7 +663,7 @@ export default function VisitorForm({
             Appartements à visiter <span className="text-red-400">*</span>
           </h2>
           <a href="/" target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: 'link', size: 'sm' })}>
-            Voir tous les appartements →
+            Voir tous les appartements<span className="sr-only"> (nouvel onglet)</span> <span aria-hidden="true">→</span>
           </a>
         </div>
 
@@ -671,8 +713,8 @@ export default function VisitorForm({
           </div>
         )}
         {crossBuildingError && (
-          <div className="flex gap-2 bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700 mt-3">
-            <span className="shrink-0">⚠</span>
+          <div role="alert" className="flex gap-2 bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700 mt-3">
+            <span className="shrink-0" aria-hidden="true">⚠</span>
             <span>{crossBuildingError}</span>
           </div>
         )}
@@ -702,7 +744,7 @@ export default function VisitorForm({
           <p className="text-xs text-amber-600">Veuillez sélectionner un créneau horaire.</p>
         )}
         {date && time && (
-          <p className="text-xs text-teal font-medium">
+          <p role="status" className="text-xs text-teal font-medium">
             Créneau sélectionné : {fmtDate(date)} à {time}
           </p>
         )}
@@ -715,8 +757,9 @@ export default function VisitorForm({
         </h2>
 
         <div>
-          <Label required>Situation</Label>
           <RadioGroup
+            legend="Situation"
+            required
             name="situation"
             value={situation}
             options={[
@@ -734,8 +777,9 @@ export default function VisitorForm({
           )}
           {situation === 'student' && (
             <div className="mt-3">
-              <Label>J&apos;étudie à</Label>
+              <Label htmlFor={ids.studiesAt}>J&apos;étudie à</Label>
               <Input
+                id={ids.studiesAt}
                 value={studiesAt}
                 onChange={e => setStudiesAt(e.target.value)}
                 placeholder="Ex : Université de Rouen, INSA…"
@@ -745,8 +789,9 @@ export default function VisitorForm({
         </div>
 
         <div>
-          <Label required>Garant</Label>
           <RadioGroup
+            legend="Garant"
+            required
             name="guarantor_type"
             value={guarantorType}
             options={[
@@ -759,13 +804,15 @@ export default function VisitorForm({
         </div>
 
         <div>
-          <Label required>
+          <Label required htmlFor={ids.income}>
             Revenus mensuels nets cumulés
             {guarantorType && guarantorType !== 'none' ? ' (vous + garant)' : ''}
           </Label>
           <div className="mt-2 space-y-1">
             <div className="flex items-center gap-4">
               <input
+                id={ids.income}
+                aria-valuetext={income === 0 ? 'Non renseigné' : `${income.toLocaleString('fr-FR')} € par mois`}
                 type="range"
                 min={0}
                 max={INCOME_MAX}
@@ -801,8 +848,9 @@ export default function VisitorForm({
           Votre projet
         </h2>
         <div>
-          <Label required>Durée de location souhaitée</Label>
+          <Label required htmlFor={ids.duration}>Durée de location souhaitée</Label>
           <SelectEl
+            id={ids.duration}
             value={duration ?? ''}
             onChange={e => setDuration(e.target.value ? Number(e.target.value) : null)}
             required
@@ -814,8 +862,9 @@ export default function VisitorForm({
           </SelectEl>
         </div>
         <div>
-          <Label>Commentaires</Label>
+          <Label htmlFor={ids.comments}>Commentaires</Label>
           <textarea
+            id={ids.comments}
             value={comments}
             onChange={e => setComments(e.target.value)}
             rows={3}
@@ -826,7 +875,7 @@ export default function VisitorForm({
       </section>
 
       {result && !result.ok && (
-        <p className="text-sm text-red-500 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
+        <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
           {result.error}
         </p>
       )}

@@ -74,3 +74,27 @@ describe('LettingTable — candidatures expandables', () => {
     expect(screen.queryByText('sarah@mail.fr')).not.toBeInTheDocument()
   })
 })
+
+describe('LettingTable — accessibilité clavier', () => {
+  it('déplie les candidatures au clavier via un bouton aria-expanded', async () => {
+    const user = userEvent.setup()
+    render(<LettingTable apartments={apartments} candidates={candidates} />)
+    const toggle = screen.getByRole('button', { name: /Apt n°7.*afficher les candidatures/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    toggle.focus()
+    await user.keyboard('{Enter}')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Détail de la candidature de Sarah NGUYEN/ }))
+      .toHaveAttribute('href', '/admin/mise-en-location/candidats/app-1')
+    await user.keyboard(' ')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('sarah@mail.fr')).not.toBeInTheDocument()
+  })
+
+  it("n'affiche pas de bouton de dépliage pour un appartement sans candidature", () => {
+    render(<LettingTable apartments={apartments} candidates={candidates} />)
+    expect(screen.queryByRole('button', { name: /Apt n°3/ })).not.toBeInTheDocument()
+    expect(screen.getByText(/Apt n°3/)).toBeInTheDocument()
+  })
+})

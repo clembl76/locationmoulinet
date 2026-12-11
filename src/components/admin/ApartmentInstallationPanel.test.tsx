@@ -287,3 +287,28 @@ describe('ApartmentInstallationPanel — enregistrement refusé', () => {
     expect(screen.getByDisplayValue('Relevé initial modifié')).toBeInTheDocument()
   })
 })
+
+describe('ApartmentInstallationPanel — accessibilité', () => {
+  beforeEach(() => {
+    mockGetInstallation.mockResolvedValue(baseInstallation)
+    mockUpdate.mockResolvedValue({ ok: true })
+    mockUpdateCharges.mockResolvedValue({ ok: true })
+  })
+
+  it("expose l'état de l'accordéon (aria-expanded)", async () => {
+    const user = userEvent.setup()
+    render(<ApartmentInstallationPanel apartmentId="apt-1" />)
+    const toggle = screen.getByRole('button', { name: /Installations/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('relie les libellés Eau chaude / Chauffage à leurs champs en édition', async () => {
+    const user = userEvent.setup()
+    render(<ApartmentInstallationPanel apartmentId="apt-1" />)
+    await user.click(await screen.findByRole('button', { name: 'Modifier' }))
+    expect(screen.getByLabelText('Eau chaude').tagName).toBe('INPUT')
+    expect(screen.getByLabelText('Chauffage').tagName).toBe('INPUT')
+  })
+})

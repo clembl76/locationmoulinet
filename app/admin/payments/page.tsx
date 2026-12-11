@@ -75,7 +75,7 @@ export default async function AdminPaymentsPage({
       {pendingResult.ok ? (
         <PendingQuittancesButton pending={pendingResult.value} />
       ) : (
-        <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-lg px-4 py-2">
+        <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-lg px-4 py-2">
           Quittances en attente indisponibles : {pendingResult.error instanceof Error ? pendingResult.error.message : 'erreur inconnue'}
         </p>
       )}

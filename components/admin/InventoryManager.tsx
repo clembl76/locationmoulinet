@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useTransition } from 'react'
+import React, { useId, useState, useEffect, useTransition } from 'react'
 import { useKeyedLoad } from '@/lib/useKeyedLoad'
 import { useRouter } from 'next/navigation'
 import type { ApartmentForInventory } from '@/lib/adminData'
@@ -61,6 +61,7 @@ function InventoryItemRow({
       <td className="px-3 py-2.5">
         <select
           value={room}
+          aria-label={`Pièce — ${row.item_name}`}
           onChange={e => { setRoom(e.target.value); markDirty() }}
           className={inputCls + ' w-full'}
         >
@@ -72,6 +73,7 @@ function InventoryItemRow({
           type="number"
           min={1}
           value={qty}
+          aria-label={`Quantité — ${row.item_name}`}
           onChange={e => { setQty(Number(e.target.value)); markDirty() }}
           className={inputCls + ' w-16 text-right'}
         />
@@ -79,6 +81,7 @@ function InventoryItemRow({
       <td className="px-3 py-2.5">
         <select
           value={condition}
+          aria-label={`État — ${row.item_name}`}
           onChange={e => { setCondition(e.target.value); markDirty() }}
           className={inputCls + ' w-full'}
         >
@@ -91,6 +94,7 @@ function InventoryItemRow({
           type="text"
           value={notes}
           placeholder="Commentaire…"
+          aria-label={`Commentaire — ${row.item_name}`}
           onChange={e => { setNotes(e.target.value); markDirty() }}
           className={inputCls + ' w-full'}
         />
@@ -101,6 +105,7 @@ function InventoryItemRow({
         )}
         {row.item_reference_url && (
           <a href={row.item_reference_url} target="_blank" rel="noopener noreferrer"
+            aria-label={`réf de ${row.item_name} (nouvel onglet)`}
             className="text-xs text-teal hover:underline mr-3">réf →</a>
         )}
       </td>
@@ -115,11 +120,13 @@ function InventoryItemRow({
           </button>
         )}
         <button
+          type="button"
           onClick={() => onDelete(row.id)}
-          className="text-xs text-red-400 hover:text-red-600 transition-colors"
+          className="inline-flex items-center justify-center min-w-11 min-h-11 md:min-w-0 md:min-h-0 text-xs text-red-400 hover:text-red-600 transition-colors"
           title="Supprimer"
+          aria-label={`Supprimer ${row.item_name}`}
         >
-          ✕
+          <span aria-hidden="true">✕</span>
         </button>
       </td>
     </tr>
@@ -141,6 +148,7 @@ function AddItemForm({
   onCancel: () => void
   onItemCreated: (item: ItemRow) => void
 }) {
+  const uid = useId()
   const [search, setSearch] = useState('')
   const [itemId, setItemId] = useState(items[0]?.id ?? '')
   const [room, setRoom] = useState<string>(items[0] ? toRoom(items[0].default_room) : 'Chambre')
@@ -210,8 +218,8 @@ function AddItemForm({
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-gray-500 mb-1">Item</label>
-              <input
+              <label htmlFor={`${uid}-f1`} className="block text-xs font-semibold text-gray-500 mb-1">Item</label>
+              <input id={`${uid}-f1`}
                 type="text"
                 placeholder="Rechercher un item…"
                 value={search}
@@ -223,6 +231,7 @@ function AddItemForm({
                 className={inputCls + ' w-full mb-1.5'}
               />
               <select
+                aria-label="Item à ajouter"
                 value={itemId}
                 onChange={e => setItemId(e.target.value)}
                 className={inputCls + ' w-full'}
@@ -241,8 +250,8 @@ function AddItemForm({
               </button>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-500 mb-1">Pièce</label>
-              <select value={room} onChange={e => setRoom(e.target.value)} className={inputCls + ' w-full'}>
+              <label htmlFor={`${uid}-f2`} className="block text-xs font-semibold text-gray-500 mb-1">Pièce</label>
+              <select id={`${uid}-f2`} value={room} onChange={e => setRoom(e.target.value)} className={inputCls + ' w-full'}>
                 {ROOMS.map(r => <option key={r} value={r}>{r}</option>)}
               </select>
             </div>
@@ -254,39 +263,39 @@ function AddItemForm({
               <p className="text-xs font-semibold text-blue-700 uppercase tracking-wider">Nouvel item dans la bibliothèque</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-gray-500 mb-1">Nom *</label>
-                  <input value={newName} onChange={e => setNewName(e.target.value)}
+                  <label htmlFor={`${uid}-f3`} className="block text-xs text-gray-500 mb-1">Nom *</label>
+                  <input id={`${uid}-f3`} value={newName} onChange={e => setNewName(e.target.value)}
                     placeholder="Ex. Lampe de chevet" className={inputCls + ' w-full'} />
                 </div>
                 <div>
-                  <label className="block text-xs text-gray-500 mb-1">Catégorie *</label>
-                  <select value={newCategory} onChange={e => setNewCategory(e.target.value)} className={inputCls + ' w-full'}>
+                  <label htmlFor={`${uid}-f4`} className="block text-xs text-gray-500 mb-1">Catégorie *</label>
+                  <select id={`${uid}-f4`} value={newCategory} onChange={e => setNewCategory(e.target.value)} className={inputCls + ' w-full'}>
                     {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-gray-500 mb-1">Pièce par défaut *</label>
-                  <select value={newRoom} onChange={e => setNewRoom(e.target.value)} className={inputCls + ' w-full'}>
+                  <label htmlFor={`${uid}-f5`} className="block text-xs text-gray-500 mb-1">Pièce par défaut *</label>
+                  <select id={`${uid}-f5`} value={newRoom} onChange={e => setNewRoom(e.target.value)} className={inputCls + ' w-full'}>
                     {ROOMS.map(r => <option key={r} value={r}>{r}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-gray-500 mb-1">Référence URL</label>
-                  <input value={newRef} onChange={e => setNewRef(e.target.value)}
+                  <label htmlFor={`${uid}-f6`} className="block text-xs text-gray-500 mb-1">Référence URL</label>
+                  <input id={`${uid}-f6`} value={newRef} onChange={e => setNewRef(e.target.value)}
                     placeholder="https://…" className={inputCls + ' w-full'} />
                 </div>
                 <div>
-                  <label className="block text-xs text-gray-500 mb-1">Prix unitaire (€)</label>
-                  <input type="number" min={0} step={0.01} value={newPrice}
+                  <label htmlFor={`${uid}-f7`} className="block text-xs text-gray-500 mb-1">Prix unitaire (€)</label>
+                  <input id={`${uid}-f7`} type="number" min={0} step={0.01} value={newPrice}
                     onChange={e => setNewPrice(e.target.value)} className={inputCls + ' w-full'} />
                 </div>
                 <div>
-                  <label className="block text-xs text-gray-500 mb-1">Main d{"'"}œuvre (€)</label>
-                  <input type="number" min={0} step={0.01} value={newLabor}
+                  <label htmlFor={`${uid}-f8`} className="block text-xs text-gray-500 mb-1">Main d{"'"}œuvre (€)</label>
+                  <input id={`${uid}-f8`} type="number" min={0} step={0.01} value={newLabor}
                     onChange={e => setNewLabor(e.target.value)} className={inputCls + ' w-full'} />
                 </div>
               </div>
-              {createError && <p className="text-xs text-red-500">{createError}</p>}
+              {createError && <p role="alert" className="text-xs text-red-500">{createError}</p>}
               <button
                 onClick={handleCreate}
                 disabled={creating || !newName.trim()}
@@ -312,13 +321,13 @@ function AddItemForm({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-gray-500 mb-1">Quantité</label>
-              <input type="number" min={1} value={qty}
+              <label htmlFor={`${uid}-f9`} className="block text-xs font-semibold text-gray-500 mb-1">Quantité</label>
+              <input id={`${uid}-f9`} type="number" min={1} value={qty}
                 onChange={e => setQty(Number(e.target.value))} className={inputCls + ' w-full'} />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-500 mb-1">État</label>
-              <select value={condition} onChange={e => setCondition(e.target.value)} className={inputCls + ' w-full'}>
+              <label htmlFor={`${uid}-f10`} className="block text-xs font-semibold text-gray-500 mb-1">État</label>
+              <select id={`${uid}-f10`} value={condition} onChange={e => setCondition(e.target.value)} className={inputCls + ' w-full'}>
                 <option value="">—</option>
                 {CONDITIONS.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
@@ -326,12 +335,12 @@ function AddItemForm({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-500 mb-1">Commentaire</label>
-            <input type="text" value={notes} placeholder="Commentaire libre…"
+            <label htmlFor={`${uid}-f11`} className="block text-xs font-semibold text-gray-500 mb-1">Commentaire</label>
+            <input id={`${uid}-f11`} type="text" value={notes} placeholder="Commentaire libre…"
               onChange={e => setNotes(e.target.value)} className={inputCls + ' w-full'} />
           </div>
 
-          {addError && <p className="text-xs text-red-500">Ajout impossible : {addError}</p>}
+          {addError && <p role="alert" className="text-xs text-red-500">Ajout impossible : {addError}</p>}
 
           <div className="flex gap-2">
             <button onClick={handleAdd} disabled={saving || !itemId}
@@ -357,6 +366,7 @@ export default function InventoryManager({
   apartments: ApartmentForInventory[]
   initialAptId?: string
 }) {
+  const uid = useId()
   const router = useRouter()
   const [aptId, setAptId] = useState(initialAptId ?? '')
   const [selectedApt, setSelectedApt] = useState<ApartmentForInventory | null>(
@@ -457,11 +467,11 @@ export default function InventoryManager({
     <div className="space-y-6">
       {/* Sélecteur appartement */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-        <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
+        <label htmlFor={`${uid}-f12`} className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
           Appartement
         </label>
         <div className="flex flex-wrap items-center gap-3">
-          <select
+          <select id={`${uid}-f12`}
             value={aptId}
             onChange={e => selectApartment(e.target.value)}
             className="w-full sm:w-80 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30"
@@ -491,7 +501,7 @@ export default function InventoryManager({
             </button>
           )}
           {fillError && (
-            <span className="text-xs text-red-500">{fillError}</span>
+            <span role="alert" className="text-xs text-red-500">{fillError}</span>
           )}
         </div>
       </div>
@@ -539,11 +549,13 @@ export default function InventoryManager({
               <input
                 type="text"
                 placeholder="Filtrer par nom d'item…"
+                aria-label="Filtrer par nom d'item"
                 value={filterItem}
                 onChange={e => setFilterItem(e.target.value)}
                 className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30 w-full sm:w-52"
               />
               <select
+                aria-label="Filtrer par pièce"
                 value={filterRoom}
                 onChange={e => setFilterRoom(e.target.value)}
                 className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30"
@@ -552,6 +564,7 @@ export default function InventoryManager({
                 {availableRooms.map(r => <option key={r} value={r}>{r}</option>)}
               </select>
               <select
+                aria-label="Filtrer par catégorie"
                 value={filterCategory}
                 onChange={e => setFilterCategory(e.target.value)}
                 className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30"
@@ -573,7 +586,7 @@ export default function InventoryManager({
           {inventoryOpen && (loading || refreshing ? (
             <p className="text-sm text-gray-400 p-6">Chargement…</p>
           ) : loadError ? (
-            <p className="text-sm text-red-500 p-6">Impossible de charger l{"'"}inventaire : {loadError}</p>
+            <p role="alert" className="text-sm text-red-500 p-6">Impossible de charger l{"'"}inventaire : {loadError}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm" style={{ minWidth: 700 }}>

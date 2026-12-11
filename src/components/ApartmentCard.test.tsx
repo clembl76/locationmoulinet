@@ -124,3 +124,15 @@ describe('ApartmentCard — panne de Drive (liste des photos en 502)', () => {
     expect(container.querySelector('svg.text-teal')).toBeInTheDocument()
   })
 })
+
+describe('ApartmentCard — accessibilité', () => {
+  it('rend la photo de couverture décorative (alt vide) : le lien porte déjà le nom', async () => {
+    vi.stubGlobal('fetch', vi.fn(() =>
+      Promise.resolve({ json: () => Promise.resolve({ photos: [{ id: 'p1', name: '30-1-salon.jpg', src: '/p1.jpg', thumb: '/t1.jpg' }] }) } as Response)
+    ))
+    const { container } = render(<ApartmentCard apartment={baseApartment} />)
+    await waitFor(() => expect(container.querySelector('img')).not.toBeNull())
+    expect(container.querySelector('img')).toHaveAttribute('alt', '')
+    expect(screen.getByRole('link')).toHaveAccessibleName(/Appartement 30/)
+  })
+})

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useId, useState, useTransition } from 'react'
 import type { VisitSettings, VisitAvailabilityRule, VisitAvailabilityException } from '@/lib/adminData'
 import {
   setVisitActiveAction,
@@ -26,23 +26,35 @@ const SLOT_DURATION_OPTIONS = [
 
 // ─── Small UI ─────────────────────────────────────────────────────────────────
 
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+// Interrupteur : role="switch" + aria-checked exposent l'état, le libellé est obligatoire.
+// Le bouton fait 44px de haut (zone tactile) autour du rail visuel de 24px.
+function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${
-        checked ? 'bg-teal' : 'bg-gray-200'
-      }`}
+      className="inline-flex h-11 items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
     >
       <span
-        className={`inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform ${
-          checked ? 'translate-x-6' : 'translate-x-1'
+        aria-hidden="true"
+        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+          checked ? 'bg-teal' : 'bg-gray-200'
         }`}
-      />
+      >
+        <span
+          className={`inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform ${
+            checked ? 'translate-x-6' : 'translate-x-1'
+          }`}
+        />
+      </span>
     </button>
   )
 }
+
+const deleteBtnCls = 'w-11 h-11 -my-2.5 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-500 transition-colors text-lg leading-none font-bold'
 
 const inputCls = 'border border-gray-200 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal'
 
@@ -86,17 +98,20 @@ function DayRow({ dayOfWeek, rules }: { dayOfWeek: number; rules: VisitAvailabil
               <button
                 type="button"
                 onClick={() => handleDelete(rule.id)}
-                className="text-gray-300 hover:text-red-500 transition-colors text-lg leading-none font-bold"
+                aria-label={`Supprimer la plage ${rule.start_time.slice(0, 5)}–${rule.end_time.slice(0, 5)} du ${DAY_LABELS[dayOfWeek].toLowerCase()}`}
+                className={deleteBtnCls}
               >
-                ×
+                <span aria-hidden="true">×</span>
               </button>
             </div>
           ))}
 
           <div className="flex items-center gap-2 flex-wrap">
-            <input type="time" value={start} onChange={e => setStart(e.target.value)} className={inputCls} />
+            <input type="time" value={start} onChange={e => setStart(e.target.value)} className={inputCls}
+              aria-label={`Début de la nouvelle plage du ${DAY_LABELS[dayOfWeek].toLowerCase()}`} />
             <span className="text-xs text-gray-400">à</span>
-            <input type="time" value={end} onChange={e => setEnd(e.target.value)} className={inputCls} />
+            <input type="time" value={end} onChange={e => setEnd(e.target.value)} className={inputCls}
+              aria-label={`Fin de la nouvelle plage du ${DAY_LABELS[dayOfWeek].toLowerCase()}`} />
             <button
               type="button"
               onClick={handleAdd}
@@ -163,26 +178,31 @@ function ExceptionsPanel({ exceptions }: { exceptions: VisitAvailabilityExceptio
           <button
             type="button"
             onClick={() => handleDelete(ex.id)}
-            className="text-gray-300 hover:text-red-500 transition-colors text-lg leading-none font-bold"
+            aria-label={`Supprimer l'exception du ${new Date(ex.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`}
+            className={deleteBtnCls}
           >
-            ×
+            <span aria-hidden="true">×</span>
           </button>
         </div>
       ))}
 
       <div className="flex items-center gap-2 flex-wrap pt-2">
-        <input type="date" value={date} min={todayStr} onChange={e => setDate(e.target.value)} className={inputCls} />
+        <input type="date" value={date} min={todayStr} onChange={e => setDate(e.target.value)} className={inputCls}
+          aria-label="Date de l'exception" />
         <input
           type="text"
+          aria-label="Motif de l'exception (optionnel)"
           value={label}
           onChange={e => setLabel(e.target.value)}
           placeholder="Motif (optionnel)"
           className={`${inputCls} w-40`}
         />
         <span className="text-xs text-gray-400">Plage (optionnel) :</span>
-        <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} className={inputCls} />
+        <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} className={inputCls}
+          aria-label="Début de la plage bloquée (optionnel)" />
         <span className="text-xs text-gray-400">à</span>
-        <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} className={inputCls} />
+        <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} className={inputCls}
+          aria-label="Fin de la plage bloquée (optionnel)" />
         <button
           type="button"
           onClick={handleAdd}
@@ -207,6 +227,7 @@ function ContactPanel({ settings }: { settings: VisitSettings }) {
   const [website, setWebsite] = useState(settings.contact_website ?? '')
   const [saved, setSaved]     = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const uid = useId()
 
   function handleSave() {
     setSaveError(null)
@@ -225,20 +246,20 @@ function ContactPanel({ settings }: { settings: VisitSettings }) {
     <div className="space-y-3">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label className="block text-xs font-medium text-gray-500 mb-1">Nom / Prénom</label>
-          <input value={name} onChange={e => setName(e.target.value)} className={`w-full ${inputCls}`} placeholder="Mme Clémentine ALAOUI" />
+          <label htmlFor={`${uid}-name`} className="block text-xs font-medium text-gray-500 mb-1">Nom / Prénom</label>
+          <input id={`${uid}-name`} value={name} onChange={e => setName(e.target.value)} className={`w-full ${inputCls}`} placeholder="Mme Clémentine ALAOUI" />
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-500 mb-1">Téléphone</label>
-          <input value={phone} onChange={e => setPhone(e.target.value)} className={`w-full ${inputCls}`} placeholder="06 28 07 67 29" />
+          <label htmlFor={`${uid}-phone`} className="block text-xs font-medium text-gray-500 mb-1">Téléphone</label>
+          <input id={`${uid}-phone`} value={phone} onChange={e => setPhone(e.target.value)} className={`w-full ${inputCls}`} placeholder="06 28 07 67 29" />
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-500 mb-1">Email</label>
-          <input type="email" value={email} onChange={e => setEmail(e.target.value)} className={`w-full ${inputCls}`} placeholder="location.moulinet@gmail.com" />
+          <label htmlFor={`${uid}-email`} className="block text-xs font-medium text-gray-500 mb-1">Email</label>
+          <input id={`${uid}-email`} type="email" value={email} onChange={e => setEmail(e.target.value)} className={`w-full ${inputCls}`} placeholder="location.moulinet@gmail.com" />
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-500 mb-1">Site web</label>
-          <input value={website} onChange={e => setWebsite(e.target.value)} className={`w-full ${inputCls}`} placeholder="https://…" />
+          <label htmlFor={`${uid}-website`} className="block text-xs font-medium text-gray-500 mb-1">Site web</label>
+          <input id={`${uid}-website`} value={website} onChange={e => setWebsite(e.target.value)} className={`w-full ${inputCls}`} placeholder="https://…" />
         </div>
       </div>
       <div className="flex items-center gap-3">
@@ -249,8 +270,8 @@ function ContactPanel({ settings }: { settings: VisitSettings }) {
         >
           Enregistrer
         </button>
-        {saved && <span className="text-xs text-green-600 font-medium">Sauvegardé</span>}
-        {saveError && <span className="text-xs text-red-500">{saveError}</span>}
+        {saved && <span role="status" className="text-xs text-green-600 font-medium">Sauvegardé</span>}
+        {saveError && <span role="alert" className="text-xs text-red-500">{saveError}</span>}
       </div>
     </div>
   )
@@ -315,7 +336,7 @@ export default function AvailabilityManager({
               {active ? 'Les visiteurs peuvent prendre rendez-vous.' : "Aucun créneau n'est proposé aux visiteurs."}
             </p>
           </div>
-          <Toggle checked={active} onChange={handleToggleActive} />
+          <Toggle checked={active} onChange={handleToggleActive} label="Visites activées" />
         </div>
 
         <div className="flex items-center justify-between">
@@ -325,7 +346,7 @@ export default function AvailabilityManager({
               {applicationsActive ? 'Les candidats peuvent déposer un dossier.' : 'Le dépôt de dossier est suspendu.'}
             </p>
           </div>
-          <Toggle checked={applicationsActive} onChange={handleToggleCandidatureActive} />
+          <Toggle checked={applicationsActive} onChange={handleToggleCandidatureActive} label="Candidatures activées" />
         </div>
 
         <div className="flex items-center justify-between">
@@ -334,6 +355,7 @@ export default function AvailabilityManager({
             <p className="text-xs text-gray-400 mt-0.5">Durée allouée par visite.</p>
           </div>
           <select
+            aria-label="Durée d'un créneau"
             value={duration}
             onChange={e => handleDurationChange(Number(e.target.value))}
             className={inputCls}
