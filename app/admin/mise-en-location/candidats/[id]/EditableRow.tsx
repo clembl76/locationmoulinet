@@ -14,7 +14,7 @@ export type EditableInputType = 'text' | 'email' | 'tel' | 'date' | 'time' | 'nu
 // Component ("Functions cannot be passed directly to Client Components") — seule une Server
 // Action ('use server') peut. Le formatage d'affichage passe donc par une clé identifiant une
 // fonction pure définie ici, côté client, plutôt que par la fonction elle-même en prop.
-export type EditableFormat = 'date' | 'uppercase' | 'duration' | 'income'
+export type EditableFormat = 'date' | 'uppercase' | 'duration' | 'income' | 'yearlyAmount'
 
 const ACTIONS: Record<EditableEntity, (id: string, field: string, value: string, applicationId: string) => Promise<{ ok: boolean; error?: string }>> = {
   candidate: (id, field, value, applicationId) => updateCandidateFieldAction(id, field as never, value, applicationId),
@@ -39,8 +39,16 @@ function fmtDurationDisplay(raw: string): string {
   return `${years} an${years > 1 ? 's' : ''} et ${rem} mois`
 }
 
+// Après une saisie, la valeur affichée est le texte tapé tel quel ("1 300,75", "1200 €") et non la
+// valeur relue en base : Number() direct donnerait NaN. Espaces, symbole € et virgule décimale sont
+// donc normalisés ; un texte illisible s'affiche tel quel plutôt que « NaN ».
+function fmtAmount(raw: string, unit: string): string {
+  const n = Number(raw.replace(/[\s  €]/g, '').replace(',', '.'))
+  return Number.isFinite(n) ? `${n.toLocaleString('fr-FR')} ${unit}` : raw
+}
+
 function fmtIncomeDisplay(raw: string): string {
-  return `${Number(raw).toLocaleString('fr-FR')} €/mois`
+  return fmtAmount(raw, '€/mois')
 }
 
 const FORMATTERS: Record<EditableFormat, (value: string) => string> = {
@@ -48,6 +56,7 @@ const FORMATTERS: Record<EditableFormat, (value: string) => string> = {
   uppercase: v => v.toUpperCase(),
   duration: fmtDurationDisplay,
   income: fmtIncomeDisplay,
+  yearlyAmount: v => fmtAmount(v, '€/an'),
 }
 
 const inputCls = 'border border-gray-200 rounded px-1.5 py-1 text-sm w-full max-w-xs focus:outline-none focus:ring-1 focus:ring-teal/40'

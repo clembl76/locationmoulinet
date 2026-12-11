@@ -49,6 +49,16 @@ import {
   addCandidateDocumentAction,
 } from '@/app/admin/mise-en-location/candidats/[id]/actions'
 
+// Attributs d'un dossier cohérent (getCandidateAttributes) : aucun avertissement de cohérence.
+const COHERENT_ATTRS = {
+  nationality: 'Française', birth_country: 'France', nationality_source: null,
+  studies_type: 'université', studies_institution: 'Université de Rouen', studies_program: 'L2 droit',
+  employment_type: 'non', monthly_income_eur: '0', scholarship_status: 'non',
+  scholarship_amount_year_eur: null, scholarship_level: null,
+  g_relationship: 'mère', g_monthly_income_eur: '2500.50', has_guarantor: true,
+  rent_including_charges: 500, candidate_docs: 2, guarantor_docs: 1,
+}
+
 function makeAdminMock() {
   const eq = vi.fn().mockResolvedValue({ error: null })
   const update = vi.fn().mockReturnValue({ eq })
@@ -106,6 +116,11 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
     g_birth_date: null, g_birth_place: null, g_address: null,
   }
 
+  // 1er appel run_sql : attributs du contrôle de cohérence ; 2e : données du bail
+  function mockAcceptedRows(attrs: Record<string, unknown> = COHERENT_ATTRS) {
+    vi.mocked(runSqlAdmin).mockResolvedValueOnce([attrs]).mockResolvedValueOnce([bailRow])
+  }
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(triggerCandidateAcceptedWebhook).mockResolvedValue({ ok: true })
@@ -113,9 +128,57 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
     vi.mocked(createGoogleContacts).mockResolvedValue(undefined)
   })
 
+  it('contrôle de cohérence à la validation : signale les incohérences sans bloquer', async () => {
+    makeAdminMock()
+    mockAcceptedRows({ ...COHERENT_ATTRS, scholarship_status: 'oui', g_monthly_income_eur: null })
+    vi.mocked(generateBailAndUploadToDrive).mockResolvedValueOnce({ filename: 'bail.pdf' })
+
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
+
+    expect(result.ok).toBe(true)
+    expect(result.warnings).toEqual(expect.arrayContaining([
+      'Contrôle de cohérence : Bourse « oui » sans montant annuel.',
+      'Contrôle de cohérence : Garant déclaré sans revenu mensuel.',
+    ]))
+    expect(generateBailAndUploadToDrive).toHaveBeenCalled()
+  })
+
+  it('un échec du contrôle de cohérence est signalé et n’empêche pas la génération du bail', async () => {
+    makeAdminMock()
+    vi.mocked(runSqlAdmin).mockRejectedValueOnce(new Error('run_sql KO')).mockResolvedValueOnce([bailRow])
+    vi.mocked(generateBailAndUploadToDrive).mockResolvedValueOnce({ filename: 'bail.pdf' })
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
+
+    expect(result.ok).toBe(true)
+    expect(result.warnings).toEqual(['Contrôle de cohérence échoué : run_sql KO'])
+    expect(generateBailAndUploadToDrive).toHaveBeenCalled()
+    expect(consoleError).toHaveBeenCalled()
+    consoleError.mockRestore()
+  })
+
+  it('candidature introuvable au contrôle : avertissement explicite', async () => {
+    makeAdminMock()
+    vi.mocked(runSqlAdmin).mockResolvedValueOnce([])
+
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
+
+    expect(result.warnings).toEqual(['Contrôle de cohérence impossible : candidature introuvable.'])
+  })
+
+  it('pas de contrôle de cohérence pour un refus', async () => {
+    makeAdminMock()
+
+    const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'rejected', null)
+
+    expect(result.warnings).toBeUndefined()
+    expect(runSqlAdmin).not.toHaveBeenCalled()
+  })
+
   it('aucune warning quand les 4 actions best-effort réussissent', async () => {
     makeAdminMock()
-    vi.mocked(runSqlAdmin).mockResolvedValueOnce([bailRow])
+    mockAcceptedRows()
     vi.mocked(generateBailAndUploadToDrive).mockResolvedValueOnce({ filename: 'bail.pdf' })
 
     const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
@@ -126,7 +189,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
 
   it('remonte l\'irlWarning renvoyé par generateBailAndUploadToDrive dans warnings', async () => {
     makeAdminMock()
-    vi.mocked(runSqlAdmin).mockResolvedValueOnce([bailRow])
+    mockAcceptedRows()
     vi.mocked(generateBailAndUploadToDrive).mockResolvedValueOnce({
       filename: 'bail.pdf',
       irlWarning: 'IRL potentiellement obsolète : bail généré avec le 4e trimestre 2025...',
@@ -140,7 +203,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
 
   it('régression bug réel : un échec de génération du bail n\'empêche plus le webhook et le brouillon Gmail d\'être tentés', async () => {
     makeAdminMock()
-    vi.mocked(runSqlAdmin).mockResolvedValueOnce([bailRow])
+    mockAcceptedRows()
     vi.mocked(generateBailAndUploadToDrive).mockRejectedValueOnce(new Error("Invalid Value"))
 
     const result = await updateApplicationStatusAction('bbbbbbbb-0000-4000-8000-000000000001', 'accepted', null)
@@ -155,7 +218,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
 
   it('signale l\'échec du webhook Make.com sans bloquer le reste', async () => {
     makeAdminMock()
-    vi.mocked(runSqlAdmin).mockResolvedValueOnce([bailRow])
+    mockAcceptedRows()
     vi.mocked(generateBailAndUploadToDrive).mockResolvedValueOnce({ filename: 'bail.pdf' })
     vi.mocked(triggerCandidateAcceptedWebhook).mockResolvedValueOnce({ ok: false, error: 'Make.com a répondu 500' })
 
@@ -168,7 +231,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
 
   it('signale l\'échec du brouillon Gmail sans bloquer le reste', async () => {
     makeAdminMock()
-    vi.mocked(runSqlAdmin).mockResolvedValueOnce([bailRow])
+    mockAcceptedRows()
     vi.mocked(generateBailAndUploadToDrive).mockResolvedValueOnce({ filename: 'bail.pdf' })
     vi.mocked(createGmailDraftCandidateAccepted).mockRejectedValueOnce(new Error('GMAIL_REFRESH_TOKEN invalide'))
 
@@ -181,7 +244,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
 
   it('signale l\'échec de la création des contacts Google', async () => {
     makeAdminMock()
-    vi.mocked(runSqlAdmin).mockResolvedValueOnce([bailRow])
+    mockAcceptedRows()
     vi.mocked(generateBailAndUploadToDrive).mockResolvedValueOnce({ filename: 'bail.pdf' })
     vi.mocked(createGoogleContacts).mockRejectedValueOnce(new Error('Contacts API quota dépassé'))
 
@@ -193,7 +256,7 @@ describe('updateApplicationStatusAction — warnings (aucune erreur silencieuse)
 
   it('cumule plusieurs warnings si plusieurs actions échouent', async () => {
     makeAdminMock()
-    vi.mocked(runSqlAdmin).mockResolvedValueOnce([bailRow])
+    mockAcceptedRows()
     vi.mocked(generateBailAndUploadToDrive).mockRejectedValueOnce(new Error('Drive down'))
     vi.mocked(triggerCandidateAcceptedWebhook).mockResolvedValueOnce({ ok: false, error: 'timeout' })
 
@@ -220,6 +283,55 @@ describe('Édition au clic — "Demande de bail" / "Candidat" / "Garant"', () =>
     expect(from).toHaveBeenCalledWith('candidates')
     expect(update).toHaveBeenCalledWith({ first_name: 'Anaëlle' })
     expect(eq).toHaveBeenCalledWith('id', 'cand-1')
+  })
+
+  it('updateCandidateFieldAction accepte les attributs de situation (texte tel quel)', async () => {
+    const { update } = makeAdminMock()
+
+    expect(await updateCandidateFieldAction('cand-1', 'nationality', 'Marocaine', 'bbbbbbbb-0000-4000-8000-000000000001')).toEqual({ ok: true })
+    expect(update).toHaveBeenCalledWith({ nationality: 'Marocaine' })
+
+    await updateCandidateFieldAction('cand-1', 'scholarship_status', 'non trouvee', 'bbbbbbbb-0000-4000-8000-000000000001')
+    expect(update).toHaveBeenCalledWith({ scholarship_status: 'non trouvee' })
+  })
+
+  it('updateCandidateFieldAction convertit les montants saisis à la française en nombre', async () => {
+    const { update } = makeAdminMock()
+
+    await updateCandidateFieldAction('cand-1', 'monthly_income_eur', '1 200,50', 'bbbbbbbb-0000-4000-8000-000000000001')
+    expect(update).toHaveBeenCalledWith({ monthly_income_eur: 1200.5 })
+
+    await updateCandidateFieldAction('cand-1', 'scholarship_amount_year_eur', '', 'bbbbbbbb-0000-4000-8000-000000000001')
+    expect(update).toHaveBeenCalledWith({ scholarship_amount_year_eur: null })
+  })
+
+  it('updateCandidateFieldAction refuse un montant illisible sans écrire en base', async () => {
+    const { update } = makeAdminMock()
+
+    const result = await updateCandidateFieldAction('cand-1', 'monthly_income_eur', 'beaucoup', 'bbbbbbbb-0000-4000-8000-000000000001')
+
+    expect(result).toEqual({ ok: false, error: 'Montant invalide (ex. 1 200,50)' })
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('updateGuarantorFieldAction accepte le lien et le revenu individuel du garant', async () => {
+    const { from, update } = makeAdminMock()
+
+    await updateGuarantorFieldAction('g-1', 'relationship', 'père', 'bbbbbbbb-0000-4000-8000-000000000001')
+    expect(from).toHaveBeenCalledWith('candidate_guarantors')
+    expect(update).toHaveBeenCalledWith({ relationship: 'père' })
+
+    await updateGuarantorFieldAction('g-1', 'monthly_income_eur', '3209.33', 'bbbbbbbb-0000-4000-8000-000000000001')
+    expect(update).toHaveBeenCalledWith({ monthly_income_eur: 3209.33 })
+  })
+
+  it('updateGuarantorFieldAction refuse un attribut réservé au candidat', async () => {
+    const { update } = makeAdminMock()
+
+    const result = await updateGuarantorFieldAction('g-1', 'nationality' as never, 'Française', 'bbbbbbbb-0000-4000-8000-000000000001')
+
+    expect(result).toEqual({ ok: false, error: 'Champ non modifiable' })
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('updateCandidateFieldAction enregistre null pour une valeur vide (pas une chaîne vide)', async () => {
@@ -326,7 +438,8 @@ describe('signLeaseAction — candidate_application_id / signed_at', () => {
       return { insert: genericInsert }
     })
     vi.mocked(createAdminClient).mockReturnValue({ from } as ReturnType<typeof createAdminClient>)
-    return { leaseInsert, appUpdate }
+    vi.mocked(runSqlAdmin).mockResolvedValueOnce([COHERENT_ATTRS])
+    return { leaseInsert, appUpdate, tenantInsert, genericInsert, from }
   }
 
   const baseOpts = {
@@ -397,6 +510,71 @@ describe('signLeaseAction — candidate_application_id / signed_at', () => {
 
     expect(result.ok).toBe(true)
     expect(result.ok && result.warnings).toBeUndefined()
+  })
+
+  it('copie les attributs du candidat : identité → tenants, photo → lease_tenants, lien + revenu → guarantors', async () => {
+    const { tenantInsert, genericInsert, from } = makeSignLeaseAdminMock()
+
+    const result = await signLeaseAction({ ...baseOpts, guarantorLastName: 'Dupont', guarantorFirstName: 'Marie' })
+
+    expect(result.ok).toBe(true)
+    expect(tenantInsert).toHaveBeenCalledWith(expect.objectContaining({
+      nationality: 'Française', birth_country: 'France', nationality_source: null,
+    }))
+    expect(from).toHaveBeenCalledWith('lease_tenants')
+    expect(genericInsert).toHaveBeenCalledWith({
+      lease_id: 'aaaaaaaa-0000-4000-8000-000000000001',
+      tenant_id: 'tenant-1',
+      studies_institution: 'Université de Rouen',
+      studies_type: 'université',
+      studies_program: 'L2 droit',
+      employment_type: 'non',
+      monthly_income_eur: 0,
+      scholarship_status: 'non',
+      scholarship_amount_year_eur: null,
+      scholarship_level: null,
+    })
+    expect(genericInsert).toHaveBeenCalledWith(expect.objectContaining({
+      tenant_id: 'tenant-1', last_name: 'Dupont', relationship: 'mère', monthly_income_eur: 2500.5,
+    }))
+  })
+
+  it('remonte les incohérences du dossier dans les warnings de la signature', async () => {
+    makeSignLeaseAdminMock()
+    vi.mocked(runSqlAdmin).mockReset()
+    vi.mocked(runSqlAdmin).mockResolvedValueOnce([{ ...COHERENT_ATTRS, nationality: null }])
+
+    const result = await signLeaseAction(baseOpts)
+
+    expect(result.ok).toBe(true)
+    expect(result.ok && result.warnings).toContain('Contrôle de cohérence : Nationalité non renseignée.')
+    vi.mocked(runSqlAdmin).mockResolvedValue([])
+  })
+
+  it('candidature introuvable à la relecture des attributs : erreur, aucun locataire créé', async () => {
+    const { tenantInsert } = makeSignLeaseAdminMock()
+    vi.mocked(runSqlAdmin).mockReset()
+    vi.mocked(runSqlAdmin).mockResolvedValue([])
+
+    const result = await signLeaseAction(baseOpts)
+
+    expect(result).toEqual({ ok: false, error: 'Candidature introuvable' })
+    expect(tenantInsert).not.toHaveBeenCalled()
+  })
+
+  it('signale (sans bloquer) un échec de création du garant au lieu de l’ignorer', async () => {
+    const { genericInsert } = makeSignLeaseAdminMock()
+    genericInsert.mockImplementation(async (row: Record<string, unknown>) =>
+      'relationship' in row ? { error: { message: 'violation de contrainte' } } : { error: null },
+    )
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await signLeaseAction({ ...baseOpts, guarantorLastName: 'Dupont' })
+
+    expect(result.ok).toBe(true)
+    expect(result.ok && result.warnings).toContain('Création du garant échouée : violation de contrainte')
+    expect(consoleError).toHaveBeenCalled()
+    consoleError.mockRestore()
   })
 })
 

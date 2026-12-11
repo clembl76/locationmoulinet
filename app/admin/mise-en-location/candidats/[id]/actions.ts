@@ -6,6 +6,7 @@ import { runSqlAdmin } from '@/lib/adminData'
 import { sql, sqlUuid } from '@/lib/sqlSafe'
 import { moveCandidateFolderToTenants, generateBailAndUploadToDrive, triggerCandidateAcceptedWebhook, createGmailDraftCandidateAccepted, createGoogleContacts, uploadCandidateDocuments } from '@/lib/quittance'
 import { revalidatePath } from 'next/cache'
+import { parseAmountInput, checkCandidateConsistency } from '@/lib/tenantAttributes'
 
 // ── Calcul du loyer du 1er mois au prorata depuis la date de signature ───────
 
@@ -20,6 +21,64 @@ function computeFirstMonthRent(signingDate: string, rentCC: number): number {
   return isProrata
     ? Math.round((prorataDays / dim) * rentCC * 100) / 100
     : rentCC
+}
+
+// ── Attributs collectés à la source + contrôle de cohérence (spec 11/12/2026 §7.3 / §7.5) ──
+
+type CandidateAttributesRow = {
+  nationality: string | null
+  birth_country: string | null
+  nationality_source: string | null
+  studies_type: string | null
+  studies_institution: string | null
+  studies_program: string | null
+  employment_type: string | null
+  monthly_income_eur: number | string | null
+  scholarship_status: string | null
+  scholarship_amount_year_eur: number | string | null
+  scholarship_level: string | null
+  g_relationship: string | null
+  g_monthly_income_eur: number | string | null
+  has_guarantor: boolean
+  rent_including_charges: number | string | null
+  candidate_docs: number
+  guarantor_docs: number
+}
+
+async function getCandidateAttributes(applicationId: string): Promise<CandidateAttributesRow | null> {
+  const rows = await runSqlAdmin<CandidateAttributesRow>(sql`
+    SELECT
+      c.nationality, c.birth_country, c.nationality_source,
+      c.studies_type, c.studies_institution, c.studies_program, c.employment_type,
+      c.monthly_income_eur, c.scholarship_status, c.scholarship_amount_year_eur, c.scholarship_level,
+      cg.relationship AS g_relationship, cg.monthly_income_eur AS g_monthly_income_eur,
+      (cg.id IS NOT NULL) AS has_guarantor,
+      a.rent_including_charges,
+      (SELECT COUNT(*) FROM candidate_documents d WHERE d.application_id = ca.id AND d.owner = 'candidate')::int AS candidate_docs,
+      (SELECT COUNT(*) FROM candidate_documents d WHERE d.application_id = ca.id AND d.owner = 'guarantor')::int AS guarantor_docs
+    FROM candidate_applications ca
+    JOIN candidates c ON c.id = ca.candidate_id
+    JOIN apartments a ON a.id = ca.apartment_id
+    LEFT JOIN candidate_guarantors cg ON cg.candidate_id = c.id
+    WHERE ca.id = ${sqlUuid(applicationId)}
+    LIMIT 1
+  `)
+  return rows[0] ?? null
+}
+
+/** Incohérences du dossier, préfixées pour être affichées parmi les avertissements de l'action. */
+function consistencyWarnings(row: CandidateAttributesRow): string[] {
+  return checkCandidateConsistency({
+    candidate: row,
+    guarantor: row.has_guarantor ? { monthly_income_eur: row.g_monthly_income_eur } : null,
+    rentIncludingCharges: row.rent_including_charges,
+    candidateDocumentCount: row.candidate_docs,
+    guarantorDocumentCount: row.guarantor_docs,
+  }).map(issue => `Contrôle de cohérence : ${issue}`)
+}
+
+function toAmount(v: number | string | null): number | null {
+  return v === null || v === '' ? null : Number(v)
 }
 
 // ── Mettre à jour le statut candidat (+ visiteur si lié) ─────────────────────
@@ -51,6 +110,18 @@ export async function updateApplicationStatusAction(
     if (visitorId && (candidateStatus === 'accepted' || candidateStatus === 'rejected')) {
       const visitorStatus = candidateStatus === 'accepted' ? 'confirmed' : 'cancelled'
       await admin.from('visitors').update({ status: visitorStatus }).eq('id', visitorId)
+    }
+
+    // Contrôle de cohérence à la validation du dossier (§7.3) : signale, ne bloque pas
+    if (candidateStatus === 'accepted') {
+      try {
+        const attrs = await getCandidateAttributes(applicationId)
+        if (attrs) warnings.push(...consistencyWarnings(attrs))
+        else warnings.push('Contrôle de cohérence impossible : candidature introuvable.')
+      } catch (e) {
+        console.error(`[updateApplicationStatusAction] contrôle de cohérence ${applicationId}:`, e)
+        warnings.push(`Contrôle de cohérence échoué : ${errMsg(e)}`)
+      }
     }
 
     // Génération du PDF bail au moment où le candidat est retenu (best-effort)
@@ -272,6 +343,12 @@ export async function signLeaseAction(opts: {
     } | null
     const rentCC = aptData?.rent_including_charges ?? 0
 
+    // 1b. Attributs saisis par le candidat, relus en base (copie champ à champ, §7.5) + contrôle de
+    // cohérence à la signature (§7.3), au cas où le dossier aurait été validé sans contrôle.
+    const attrs = await getCandidateAttributes(opts.applicationId)
+    if (!attrs) throw new Error('Candidature introuvable')
+    warnings.push(...consistencyWarnings(attrs))
+
     // 2. Créer le locataire
     const { data: tenant, error: tErr } = await admin
       .from('tenants')
@@ -285,6 +362,9 @@ export async function signLeaseAction(opts: {
         birth_place: opts.candidateBirthPlace || null,
         address: opts.candidateAddress || null,
         family_status: opts.candidateFamilyStatus || null,
+        nationality: attrs.nationality,
+        birth_country: attrs.birth_country,
+        nationality_source: attrs.nationality_source,
       })
       .select('id')
       .single()
@@ -319,15 +399,28 @@ export async function signLeaseAction(opts: {
     if (lErr) throw new Error(lErr.message)
     const leaseId = lease.id as string
 
-    // 4. Lier locataire au bail
+    // 4. Lier locataire au bail, avec la photo études / travail / bourse à la signature
     const { error: ltErr } = await admin
       .from('lease_tenants')
-      .insert({ lease_id: leaseId, tenant_id: tenantId })
+      .insert({
+        lease_id: leaseId,
+        tenant_id: tenantId,
+        studies_institution: attrs.studies_institution,
+        studies_type: attrs.studies_type,
+        studies_program: attrs.studies_program,
+        employment_type: attrs.employment_type,
+        monthly_income_eur: toAmount(attrs.monthly_income_eur),
+        scholarship_status: attrs.scholarship_status,
+        scholarship_amount_year_eur: toAmount(attrs.scholarship_amount_year_eur),
+        scholarship_level: attrs.scholarship_level,
+      })
     if (ltErr) throw new Error(ltErr.message)
 
-    // 5. Créer le garant si présent
+    // 5. Créer le garant si présent (lien + revenu individuel copiés du dossier candidat)
     if (opts.guarantorLastName) {
-      await admin.from('guarantors').insert({
+      const { error: gErr } = await admin.from('guarantors').insert({
+        relationship: attrs.g_relationship,
+        monthly_income_eur: toAmount(attrs.g_monthly_income_eur),
         tenant_id: tenantId,
         title: opts.guarantorTitle || null,
         first_name: opts.guarantorFirstName || '',
@@ -338,6 +431,10 @@ export async function signLeaseAction(opts: {
         birth_place: opts.guarantorBirthPlace || null,
         address: opts.guarantorAddress || null,
       })
+      if (gErr) {
+        console.error(`[signLeaseAction] création du garant (candidature ${opts.applicationId}) :`, gErr)
+        warnings.push(`Création du garant échouée : ${gErr.message}`)
+      }
     }
 
     // 6. Générer la ligne de loyer du 1er mois (prorata depuis signing_date)
@@ -414,12 +511,32 @@ function revalidateCandidatePage(applicationId: string) {
 // Le type TypeScript ne contrôle rien à l'exécution : la colonne est vérifiée par chaque action.
 const PERSON_FIELDS: readonly string[] =
   ['title', 'first_name', 'last_name', 'email', 'phone', 'birth_date', 'birth_place', 'address']
+// Attributs collectés à la source (spec 11/12/2026 §7) — mêmes colonnes que tenants / lease_tenants.
+const CANDIDATE_ATTRIBUTE_FIELDS: readonly string[] = [
+  'nationality', 'birth_country', 'studies_type', 'studies_institution', 'studies_program',
+  'employment_type', 'monthly_income_eur', 'scholarship_status', 'scholarship_amount_year_eur', 'scholarship_level',
+]
+const GUARANTOR_ATTRIBUTE_FIELDS: readonly string[] = ['relationship', 'monthly_income_eur']
+const AMOUNT_FIELDS: readonly string[] = ['monthly_income_eur', 'scholarship_amount_year_eur']
+
+/** Valeur à écrire : vide → null ; montant validé (sinon erreur explicite plutôt qu'une erreur SQL). */
+function fieldValue(field: string, value: string): { ok: true; value: string | number | null } | { ok: false; error: string } {
+  if (!value) return { ok: true, value: null }
+  if (!AMOUNT_FIELDS.includes(field)) return { ok: true, value }
+  const n = parseAmountInput(value)
+  return n === null ? { ok: false, error: 'Montant invalide (ex. 1 200,50)' } : { ok: true, value: n }
+}
 const APPLICATION_FIELDS: readonly string[] = ['apartment_id', 'desired_signing_date', 'created_at']
 const VISITOR_FIELDS: readonly string[] =
   ['visit_date', 'visit_time', 'studies_at', 'desired_duration_months', 'total_income', 'comments']
 
-export type CandidateEditableField =
+type PersonEditableField =
   | 'title' | 'first_name' | 'last_name' | 'email' | 'phone' | 'birth_date' | 'birth_place' | 'address'
+
+export type CandidateEditableField =
+  | PersonEditableField
+  | 'nationality' | 'birth_country' | 'studies_type' | 'studies_institution' | 'studies_program'
+  | 'employment_type' | 'monthly_income_eur' | 'scholarship_status' | 'scholarship_amount_year_eur' | 'scholarship_level'
 
 export async function updateCandidateFieldAction(
   candidateId: string,
@@ -429,12 +546,16 @@ export async function updateCandidateFieldAction(
 ): Promise<{ ok: boolean; error?: string }> {
   const denied = await denyUnlessAdmin('updateCandidateFieldAction')
   if (denied) return denied
-  if (!PERSON_FIELDS.includes(field)) return { ok: false, error: 'Champ non modifiable' }
+  if (!PERSON_FIELDS.includes(field) && !CANDIDATE_ATTRIBUTE_FIELDS.includes(field)) {
+    return { ok: false, error: 'Champ non modifiable' }
+  }
+  const parsed = fieldValue(field, value)
+  if (!parsed.ok) return parsed
   try {
     const admin = createAdminClient()
     const { error } = await admin
       .from('candidates')
-      .update({ [field]: value || null })
+      .update({ [field]: parsed.value })
       .eq('id', candidateId)
     if (error) throw new Error(error.message)
     revalidateCandidatePage(applicationId)
@@ -444,7 +565,7 @@ export async function updateCandidateFieldAction(
   }
 }
 
-export type GuarantorEditableField = CandidateEditableField
+export type GuarantorEditableField = PersonEditableField | 'relationship' | 'monthly_income_eur'
 
 export async function updateGuarantorFieldAction(
   guarantorId: string,
@@ -454,12 +575,16 @@ export async function updateGuarantorFieldAction(
 ): Promise<{ ok: boolean; error?: string }> {
   const denied = await denyUnlessAdmin('updateGuarantorFieldAction')
   if (denied) return denied
-  if (!PERSON_FIELDS.includes(field)) return { ok: false, error: 'Champ non modifiable' }
+  if (!PERSON_FIELDS.includes(field) && !GUARANTOR_ATTRIBUTE_FIELDS.includes(field)) {
+    return { ok: false, error: 'Champ non modifiable' }
+  }
+  const parsed = fieldValue(field, value)
+  if (!parsed.ok) return parsed
   try {
     const admin = createAdminClient()
     const { error } = await admin
       .from('candidate_guarantors')
-      .update({ [field]: value || null })
+      .update({ [field]: parsed.value })
       .eq('id', guarantorId)
     if (error) throw new Error(error.message)
     revalidateCandidatePage(applicationId)

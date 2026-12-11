@@ -883,6 +883,17 @@ export type CandidateDetail = {
   visitor_comments: string | null
   visitor_desired_duration_months: number | null
   visitor_studies_at: string | null
+  // Attributs collectés à la source (spec 11/12/2026 §7) — numeric renvoyé tel quel par run_sql
+  nationality: string | null
+  birth_country: string | null
+  studies_type: string | null
+  studies_institution: string | null
+  studies_program: string | null
+  employment_type: string | null
+  monthly_income_eur: number | string | null
+  scholarship_status: string | null
+  scholarship_amount_year_eur: number | string | null
+  scholarship_level: string | null
 }
 
 export type CandidateGuarantor = {
@@ -895,6 +906,8 @@ export type CandidateGuarantor = {
   birth_date: string | null
   birth_place: string | null
   address: string | null
+  relationship: string | null
+  monthly_income_eur: number | string | null
 }
 
 export type CandidateDocument = {
@@ -1011,7 +1024,10 @@ export async function getCandidateDetail(applicationId: string): Promise<Candida
       v.total_income AS visitor_total_income,
       v.comments AS visitor_comments,
       v.desired_duration_months AS visitor_desired_duration_months,
-      v.studies_at AS visitor_studies_at
+      v.studies_at AS visitor_studies_at,
+      c.nationality, c.birth_country,
+      c.studies_type, c.studies_institution, c.studies_program, c.employment_type,
+      c.monthly_income_eur, c.scholarship_status, c.scholarship_amount_year_eur, c.scholarship_level
     FROM candidates c
     JOIN candidate_applications ca ON ca.candidate_id = c.id
     JOIN apartments a ON a.id = ca.apartment_id
@@ -1025,7 +1041,7 @@ export async function getCandidateDetail(applicationId: string): Promise<Candida
 export async function getCandidateGuarantor(candidateId: string): Promise<CandidateGuarantor | null> {
   const rows = await runSql<CandidateGuarantor>(sql`
     SELECT id, title, first_name, last_name, email, phone,
-           birth_date::text, birth_place, address
+           birth_date::text, birth_place, address, relationship, monthly_income_eur
     FROM candidate_guarantors
     WHERE candidate_id = ${sqlUuid(candidateId)}
     LIMIT 1

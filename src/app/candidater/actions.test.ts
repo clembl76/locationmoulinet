@@ -61,6 +61,17 @@ function baseFormData(overrides: Record<string, string> = {}) {
   fd.set('apt_number', '7')
   fd.set('desired_signing_date', '2026-09-01')
   fd.set('has_guarantor', 'no')
+  // Champs de situation obligatoires (spec 11/12/2026 §7.2)
+  fd.set('nationality', 'Française')
+  fd.set('birth_country', 'France')
+  fd.set('studies_type', 'université')
+  fd.set('studies_institution', 'Université de Rouen')
+  fd.set('studies_program', 'Licence 2 de droit')
+  fd.set('employment_type', 'job étudiant')
+  fd.set('monthly_income_eur', '450')
+  fd.set('scholarship_status', 'non')
+  fd.set('g_relationship', 'mère')
+  fd.set('g_monthly_income_eur', '2 800,50')
   for (const [k, v] of Object.entries(overrides)) fd.set(k, v)
   return fd
 }
@@ -145,6 +156,80 @@ describe('createCandidateAction — pièces jointes obligatoires (bug réel : ca
     const result = await createCandidateAction(fd)
 
     expect(result).toEqual({ ok: false, error: 'Merci de joindre votre pièce d\'identité.' })
+  })
+})
+
+describe('createCandidateAction — champs de situation obligatoires (spec 11/12/2026 §7.2)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getTemporarilyUnavailableApartmentNumbers).mockResolvedValue([])
+  })
+
+  function withGuarantorFiles(fd: FormData) {
+    fd.append('candidate_docs_identity', pdfFile('identite.pdf'))
+    fd.append('guarantor_docs_identity', pdfFile('identite-garant.pdf'))
+    fd.append('guarantor_docs_income', pdfFile('revenus-garant.pdf'))
+    return fd
+  }
+
+  it('enregistre la situation sur candidates et le lien + revenu individuel sur candidate_guarantors', async () => {
+    const { insert } = makeAdminMock()
+    const fd = withGuarantorFiles(baseFormData({
+      has_guarantor: 'yes', g_last_name: 'DUPONT', scholarship_status: 'oui',
+      scholarship_amount_year_eur: '5 506', scholarship_level: '5',
+    }))
+
+    const result = await createCandidateAction(fd)
+
+    expect(result.ok).toBe(true)
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({
+      nationality: 'Française',
+      birth_country: 'France',
+      studies_type: 'université',
+      studies_institution: 'Université de Rouen',
+      studies_program: 'Licence 2 de droit',
+      employment_type: 'job étudiant',
+      monthly_income_eur: 450,
+      scholarship_status: 'oui',
+      scholarship_amount_year_eur: 5506,
+      scholarship_level: '5',
+    }))
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({
+      last_name: 'DUPONT', relationship: 'mère', monthly_income_eur: 2800.5,
+    }))
+  })
+
+  it('sans garant, n’enregistre aucun attribut de garant', async () => {
+    const { insert } = makeAdminMock()
+    const fd = baseFormData()
+    fd.append('candidate_docs_identity', pdfFile('identite.pdf'))
+    fd.append('candidate_docs_income', pdfFile('revenus.pdf'))
+
+    await createCandidateAction(fd)
+
+    expect(insert).not.toHaveBeenCalledWith(expect.objectContaining({ relationship: expect.anything() }))
+  })
+
+  it.each([
+    [{ nationality: 'Martienne' }, 'Merci de choisir votre nationalité dans la liste.'],
+    [{ scholarship_status: 'oui' }, 'Merci d’indiquer le montant annuel de votre bourse.'],
+    [{ monthly_income_eur: '' }, 'Merci d’indiquer votre revenu mensuel net (0 si aucun revenu).'],
+  ])('refuse une saisie incomplète sans rien créer (%o)', async (override, error) => {
+    const { insert } = makeAdminMock()
+    const fd = baseFormData(override)
+    fd.append('candidate_docs_identity', pdfFile('identite.pdf'))
+    fd.append('candidate_docs_income', pdfFile('revenus.pdf'))
+
+    expect(await createCandidateAction(fd)).toEqual({ ok: false, error })
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it('avec garant, exige le revenu mensuel du garant', async () => {
+    const { insert } = makeAdminMock()
+    const fd = withGuarantorFiles(baseFormData({ has_guarantor: 'yes', g_last_name: 'DUPONT', g_monthly_income_eur: '' }))
+
+    expect(await createCandidateAction(fd)).toEqual({ ok: false, error: 'Merci d’indiquer le revenu mensuel net de votre garant.' })
+    expect(insert).not.toHaveBeenCalled()
   })
 })
 

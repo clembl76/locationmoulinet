@@ -5,6 +5,7 @@ import { uploadCandidateDocuments, sendCandidateNotificationEmail } from '@/lib/
 import { getTemporarilyUnavailableApartmentNumbers, temporarilyUnavailableMessage } from '@/lib/adminData'
 import { isIsoDate, isUuid } from '@/lib/sqlSafe'
 import { isApartmentNumber, isEmail } from '@/lib/inputValidation'
+import { parseCandidateAttributes } from '@/lib/tenantAttributes'
 
 export type CandidateResult =
   | { ok: true; applicationId: string; driveWarning?: string }
@@ -58,6 +59,13 @@ export async function createCandidateAction(formData: FormData): Promise<Candida
       return { ok: false, error: "Le numéro d'appartement est invalide." }
     }
 
+    // Champs de saisie obligatoires (nationalité, études, activité, revenus, bourse, garant) :
+    // c'est la saisie qui structure le dossier (spec 11/12/2026 §7.2).
+    const attributes = parseCandidateAttributes(name => formData.get(name), hasGuarantor)
+    if (!attributes.ok) {
+      return { ok: false, error: attributes.error }
+    }
+
     // Appartement désactivé temporairement depuis la fiche admin : refus côté serveur
     const unavailable = await getTemporarilyUnavailableApartmentNumbers([apartmentId])
     if (unavailable.length > 0) {
@@ -102,7 +110,7 @@ export async function createCandidateAction(formData: FormData): Promise<Candida
     // ── Insérer candidat ─────────────────────────────────────────────────────
     const { data: candidate, error: cErr } = await admin
       .from('candidates')
-      .insert({ title, first_name: firstName, last_name: lastName, email, phone, birth_date: birthDate, birth_place: birthPlace, address, family_status: familyStatus })
+      .insert({ title, first_name: firstName, last_name: lastName, email, phone, birth_date: birthDate, birth_place: birthPlace, address, family_status: familyStatus, ...attributes.candidate })
       .select('id')
       .single()
     if (cErr) throw new Error(cErr.message)
@@ -112,7 +120,7 @@ export async function createCandidateAction(formData: FormData): Promise<Candida
     if (hasGuarantor && gLastName) {
       const { error: gErr } = await admin
         .from('candidate_guarantors')
-        .insert({ candidate_id: candidateId, title: gTitle, first_name: gFirstName, last_name: gLastName, email: gEmail, phone: gPhone, birth_date: gBirthDate, birth_place: gBirthPlace, address: gAddress })
+        .insert({ candidate_id: candidateId, title: gTitle, first_name: gFirstName, last_name: gLastName, email: gEmail, phone: gPhone, birth_date: gBirthDate, birth_place: gBirthPlace, address: gAddress, ...attributes.guarantor })
       if (gErr) throw new Error(gErr.message)
     }
 

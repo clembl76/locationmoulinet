@@ -1,10 +1,20 @@
 'use client'
 
-import { useState, useTransition, useRef } from 'react'
+import { useState, useTransition, useRef, useEffect, useCallback } from 'react'
 import { createCandidateAction, type CandidateResult } from '@/app/candidater/actions'
 import type { CandidateApartment } from '@/lib/adminData'
 import { FAMILY_STATUSES } from '@/lib/familyStatus'
 import { buttonClass } from '@/lib/buttonStyles'
+import {
+  NATIONALITIES,
+  COUNTRIES,
+  STUDIES_TYPES,
+  EMPLOYMENT_TYPES,
+  GUARANTOR_RELATIONSHIPS,
+  SCHOLARSHIP_LEVELS,
+  AMOUNT_INPUT_RE,
+  AMOUNT_FORMAT_MESSAGE,
+} from '@/lib/tenantAttributes'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -98,7 +108,7 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <div>
+    <div data-field-label={label}>
       <label className="block text-sm font-medium text-gray-700 mb-1">
         {label}{required && <span className="text-red-400 ml-0.5">*</span>}
       </label>
@@ -351,6 +361,144 @@ function PersonBlock({
   )
 }
 
+// ─── Situation (nationalité, études, activité, revenus, bourse) ──────────────
+// Champs obligatoires de la spec du 11/12/2026 §7.2 — mêmes colonnes que lease_tenants / tenants.
+
+// Montant en euros : chiffres et espaces, décimales avec virgule ou point. Le symbole € est refusé
+// avec un message explicite (même règle côté serveur : parseAmountInput).
+function AmountInput({ name, placeholder }: { name: string; placeholder: string }) {
+  const [invalid, setInvalid] = useState(false)
+  return (
+    <>
+      <input
+        name={name}
+        required
+        inputMode="decimal"
+        placeholder={placeholder}
+        aria-invalid={invalid || undefined}
+        className={invalid ? inputErrCls : inputCls}
+        onChange={e => {
+          const value = e.target.value.trim()
+          const bad = value !== '' && !AMOUNT_INPUT_RE.test(value)
+          e.target.setCustomValidity(bad ? AMOUNT_FORMAT_MESSAGE : '')
+          setInvalid(bad)
+        }}
+      />
+      {invalid
+        ? <p className="text-xs text-red-500 mt-1">{AMOUNT_FORMAT_MESSAGE}</p>
+        : <p className="text-xs text-gray-400 mt-1">En chiffres, sans le symbole € (ex. 1 250,50).</p>}
+    </>
+  )
+}
+
+// Champs suivis à part dans le résumé « Pour activer le bouton d'envoi ».
+const FIELDS_TRACKED_ELSEWHERE = new Set(['desired_signing_date', 'has_guarantor'])
+
+/** Libellés des champs obligatoires vides ou mal remplis (les pièces justificatives sont suivies à part). */
+function listMissingFields(form: HTMLFormElement): string[] {
+  const labels: string[] = []
+  for (const el of Array.from(form.elements)) {
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) continue
+    if (!el.willValidate || el.validity.valid || el.type === 'file' || FIELDS_TRACKED_ELSEWHERE.has(el.name)) continue
+    const label = el.closest('[data-field-label]')?.getAttribute('data-field-label') ?? el.name
+    const full = el.name.startsWith('g_') && !/garant/i.test(label) ? `${label} (garant)` : label
+    if (!labels.includes(full)) labels.push(full)
+  }
+  return labels
+}
+
+function SituationBlock({
+  scholarship,
+  onScholarshipChange,
+}: {
+  scholarship: string
+  onScholarshipChange: (value: string) => void
+}) {
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2">
+        Ces informations et vos pièces servent uniquement à l{"'"}étude de votre candidature locative :
+        seul ce qui est nécessaire à l{"'"}instruction du dossier vous est demandé.
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <Field label="Nationalité" required>
+          <SelectInput name="nationality" required defaultValue="">
+            <option value="">—</option>
+            {NATIONALITIES.map(n => <option key={n} value={n}>{n}</option>)}
+          </SelectInput>
+        </Field>
+        <Field label="Pays de naissance" required>
+          <SelectInput name="birth_country" required defaultValue="">
+            <option value="">—</option>
+            {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
+          </SelectInput>
+        </Field>
+      </div>
+      <Field label="Type d'études" required>
+        <SelectInput name="studies_type" required defaultValue="">
+          <option value="">—</option>
+          {STUDIES_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+        </SelectInput>
+      </Field>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <Field label="Établissement (école ou université)" required>
+          <input name="studies_institution" required placeholder="Ex. Université de Rouen" className={inputCls} />
+        </Field>
+        <Field label="Programme d'études / spécialité" required>
+          <input name="studies_program" required placeholder="Ex. Licence 2 de droit" className={inputCls} />
+        </Field>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <Field label="Activité rémunérée" required>
+          <SelectInput name="employment_type" required defaultValue="">
+            <option value="">—</option>
+            {EMPLOYMENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </SelectInput>
+        </Field>
+        <Field label="Votre revenu mensuel net (€)" required>
+          <AmountInput name="monthly_income_eur" placeholder="0 si aucun revenu" />
+        </Field>
+      </div>
+      <Field label="Êtes-vous boursier(e) ?" required>
+        <SelectInput name="scholarship_status" required value={scholarship} onChange={e => onScholarshipChange(e.target.value)}>
+          <option value="">—</option>
+          <option value="oui">Oui</option>
+          <option value="non">Non</option>
+        </SelectInput>
+      </Field>
+      {scholarship === 'oui' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Field label="Montant annuel de la bourse (€)" required>
+            <AmountInput name="scholarship_amount_year_eur" placeholder="Ex. 5 500" />
+          </Field>
+          <Field label="Échelon" required>
+            <SelectInput name="scholarship_level" required defaultValue="">
+              <option value="">—</option>
+              {SCHOLARSHIP_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
+            </SelectInput>
+          </Field>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function GuarantorSituationFields() {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <Field label="Lien avec le garant" required>
+        <SelectInput name="g_relationship" required defaultValue="">
+          <option value="">—</option>
+          {GUARANTOR_RELATIONSHIPS.map(r => <option key={r} value={r}>{r}</option>)}
+        </SelectInput>
+      </Field>
+      <Field label="Revenu mensuel net du garant seul (€)" required>
+        <AmountInput name="g_monthly_income_eur" placeholder="Revenu individuel, pas celui du foyer" />
+      </Field>
+    </div>
+  )
+}
+
 // ─── State type for all file sections ────────────────────────────────────────
 
 type FileSections = {
@@ -368,6 +516,15 @@ export default function CandidateForm({ apartments }: { apartments: CandidateApa
   const [pending, startTransition] = useTransition()
 
   const [hasGuarantor, setHasGuarantor] = useState<boolean | null>(null)
+  const [scholarship, setScholarship] = useState('')
+  // Clé texte (libellés séparés par \n) : un setState à valeur identique ne relance pas de rendu.
+  const [missingFieldsKey, setMissingFieldsKey] = useState('')
+  const missingFields = missingFieldsKey ? missingFieldsKey.split('\n') : []
+  const updateMissingFields = useCallback(() => {
+    if (formRef.current) setMissingFieldsKey(listMissingFields(formRef.current).join('\n'))
+  }, [])
+  // Après chaque rendu : des champs apparaissent ou disparaissent (garant, bourse).
+  useEffect(() => { updateMissingFields() })
   const [selectedAptId, setSelectedAptId] = useState<string>('')
   const [desiredDate, setDesiredDate] = useState('')
   const [result, setResult] = useState<CandidateResult | null>(null)
@@ -412,6 +569,7 @@ export default function CandidateForm({ apartments }: { apartments: CandidateApa
   const missingRequiredFiles = missingCandidateIdentity || missingCandidateIncome || missingGuarantorIdentity || missingGuarantorIncome
 
   const canSubmit = !pending && !!selectedAptId && hasGuarantor !== null && !!desiredDate && !hasErrors && !missingRequiredFiles
+    && missingFields.length === 0
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -486,7 +644,7 @@ export default function CandidateForm({ apartments }: { apartments: CandidateApa
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="space-y-6">
+    <form ref={formRef} onSubmit={handleSubmit} onChange={updateMissingFields} className="space-y-6">
 
       {/* ── Vos informations ───────────────────────────────────────────────── */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-4">
@@ -506,6 +664,12 @@ export default function CandidateForm({ apartments }: { apartments: CandidateApa
             {FAMILY_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
           </SelectInput>
         </Field>
+      </div>
+
+      {/* ── Votre situation ────────────────────────────────────────────────── */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-4">
+        <SectionTitle>Votre situation</SectionTitle>
+        <SituationBlock scholarship={scholarship} onScholarshipChange={setScholarship} />
       </div>
 
       {/* ── Date souhaitée ─────────────────────────────────────────────────── */}
@@ -576,6 +740,9 @@ export default function CandidateForm({ apartments }: { apartments: CandidateApa
               onPhoneBlur={v => validatePhone(v, setGPhoneError)}
               onPhoneChange={v => { if (gPhoneError) validatePhone(v, setGPhoneError) }}
             />
+            <div className="mt-4">
+              <GuarantorSituationFields />
+            </div>
           </div>
         )}
       </div>
@@ -598,7 +765,7 @@ export default function CandidateForm({ apartments }: { apartments: CandidateApa
             name="guarantor_docs_income"
             title="Revenus"
             required
-            info="Justificatifs de revenus : 3 dernières fiches de paie ou dernier avis d'imposition ou attestation de retraite."
+            info="Justificatifs de revenus du seul garant (pas du foyer) : 3 dernières fiches de paie ou dernier avis d'imposition ou attestation de retraite."
             files={fileSections.guarantor_income}
             onFilesChange={setSection('guarantor_income')}
           />
@@ -681,6 +848,7 @@ export default function CandidateForm({ apartments }: { apartments: CandidateApa
       {!canSubmit && !pending && (
         <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 space-y-0.5">
           <p className="font-semibold mb-1">Pour activer le bouton d{"'"}envoi :</p>
+          {missingFields.length > 0 && <p>• Complétez ou corrigez : {missingFields.join(', ')}</p>}
           {!desiredDate && <p>• Renseignez la date de début souhaitée</p>}
           {!selectedAptId && <p>• Sélectionnez un appartement</p>}
           {hasGuarantor === null && <p>• Précisez si vous avez un garant (Oui / Non)</p>}

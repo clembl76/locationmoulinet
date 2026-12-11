@@ -10,6 +10,26 @@ vi.mock('@/app/candidater/actions', () => ({
   createCandidateAction: (...args: unknown[]) => mockCreateCandidateAction(...args),
 }))
 
+// Remplit tous les champs obligatoires du formulaire (pièces, date, appartement et garant exceptés).
+const CANDIDATE_FIELDS: Record<string, string> = {
+  title: 'Mme', first_name: 'Anaëlle', last_name: 'Martin', email: 'anaelle@example.com', phone: '06 12 34 56 78',
+  birth_date: '2004-05-06', birth_place: 'Rouen, France', address: '1 rue du Test, 76000 Rouen', family_status: 'Célibataire',
+  nationality: 'Française', birth_country: 'France', studies_type: 'université', studies_institution: 'Université de Rouen',
+  studies_program: 'Licence 2 de droit', employment_type: 'non', monthly_income_eur: '0', scholarship_status: 'non',
+}
+const GUARANTOR_FIELDS: Record<string, string> = {
+  g_title: 'M.', g_first_name: 'Paul', g_last_name: 'Martin', g_email: 'paul@example.com', g_phone: '06 98 76 54 32',
+  g_birth_date: '1970-01-01', g_birth_place: 'Rouen, France', g_address: '1 rue du Test, 76000 Rouen',
+  g_relationship: 'père', g_monthly_income_eur: '3 200',
+}
+function fillFields(container: HTMLElement, values: Record<string, string>) {
+  for (const [name, value] of Object.entries(values)) {
+    const el = container.querySelector(`[name="${name}"]`)
+    if (!el) throw new Error(`champ introuvable : ${name}`)
+    fireEvent.change(el, { target: { value } })
+  }
+}
+
 const mockApartments: CandidateApartment[] = [
   {
     id: 'apt-1',
@@ -174,7 +194,7 @@ describe('CandidateForm — limite de poids des pièces jointes (4 Mo, contraint
   })
 })
 
-describe('CandidateForm — pièces jointes réellement obligatoires (pas seulement l\'astérisque visuel)', () => {
+describe('CandidateForm — pièces jointes réellement obligatoires (pas seulement l\'astérisque visuel)', { timeout: 20_000 }, () => {
   async function fillBaseRequiredFields(user: ReturnType<typeof userEvent.setup>) {
     const card = screen.getByText(/Appartement 101/i).closest('button')
     await user.click(card!)
@@ -212,8 +232,9 @@ describe('CandidateForm — pièces jointes réellement obligatoires (pas seulem
 
   it('sans garant : active le bouton une fois identité + revenus joints', async () => {
     const user = userEvent.setup()
-    render(<CandidateForm apartments={mockApartments} />)
+    const { container } = render(<CandidateForm apartments={mockApartments} />)
     await fillBaseRequiredFields(user)
+    fillFields(container, CANDIDATE_FIELDS)
     await user.click(screen.getByRole('radio', { name: /^non$/i }))
 
     const fileInputs = document.querySelectorAll('input[type="file"]')
@@ -241,9 +262,11 @@ describe('CandidateForm — pièces jointes réellement obligatoires (pas seulem
 
   it('avec garant : active le bouton une fois identité candidat + identité et revenus garant joints (revenus candidat optionnels)', async () => {
     const user = userEvent.setup()
-    render(<CandidateForm apartments={mockApartments} />)
+    const { container } = render(<CandidateForm apartments={mockApartments} />)
     await fillBaseRequiredFields(user)
+    fillFields(container, CANDIDATE_FIELDS)
     await user.click(screen.getByRole('radio', { name: /^oui$/i }))
+    fillFields(container, GUARANTOR_FIELDS)
 
     const fileInputs = document.querySelectorAll('input[type="file"]')
     await user.upload(fileInputs[0] as HTMLInputElement, makeFile('identite-garant.pdf'))
@@ -285,5 +308,149 @@ describe('CandidateForm — message aide bouton désactivé', () => {
   it("mentionne la question garant manquante quand le formulaire est vide", () => {
     render(<CandidateForm apartments={mockApartments} />)
     expect(screen.getByText(/précisez si vous avez un garant/i)).toBeInTheDocument()
+  })
+})
+
+describe('CandidateForm — situation du candidat (spec 11/12/2026 §7.2)', () => {
+  it('affiche les champs de situation obligatoires et la finalité de la collecte', () => {
+    const { container } = render(<CandidateForm apartments={mockApartments} />)
+    expect(screen.getByText(/votre situation/i)).toBeInTheDocument()
+    expect(screen.getByText(/uniquement à l'étude de votre candidature locative/i)).toBeInTheDocument()
+    for (const name of ['nationality', 'birth_country', 'studies_type', 'studies_institution', 'studies_program', 'employment_type', 'monthly_income_eur', 'scholarship_status']) {
+      expect(container.querySelector(`[name="${name}"]`)).toBeRequired()
+    }
+  })
+
+  it('nationalité et pays de naissance : listes déroulantes, « Française » / « France » en tête (pas de saisie libre)', () => {
+    const { container } = render(<CandidateForm apartments={mockApartments} />)
+    for (const [name, first] of [['nationality', 'Française'], ['birth_country', 'France']]) {
+      const select = container.querySelector(`[name="${name}"]`) as HTMLSelectElement
+      expect(select.tagName).toBe('SELECT')
+      expect(select).toBeRequired()
+      expect(select.value).toBe('')
+      expect(select.options[1].value).toBe(first)
+      expect(select.options.length).toBeGreaterThan(100)
+    }
+    expect(container.querySelector('datalist')).toBeNull()
+  })
+
+  it('montant avec le symbole € : refusé avec un message d’information', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<CandidateForm apartments={mockApartments} />)
+    const input = container.querySelector('[name="monthly_income_eur"]') as HTMLInputElement
+    expect(screen.getAllByText('En chiffres, sans le symbole € (ex. 1 250,50).').length).toBeGreaterThan(0)
+
+    await user.type(input, '1200 €')
+    const message = 'Saisissez le montant en chiffres uniquement, sans le symbole € (ex. 1 250,50).'
+    expect(input.validationMessage).toBe(message)
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText(message)).toBeInTheDocument()
+
+    await user.clear(input)
+    await user.type(input, '1 200,50')
+    expect(input.validationMessage).toBe('')
+    expect(input).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+  })
+
+  it("n'affiche le montant et l'échelon de bourse que si « Oui »", async () => {
+    const user = userEvent.setup()
+    const { container } = render(<CandidateForm apartments={mockApartments} />)
+    const select = container.querySelector('[name="scholarship_status"]') as HTMLSelectElement
+    expect(container.querySelector('[name="scholarship_amount_year_eur"]')).toBeNull()
+    await user.selectOptions(select, 'oui')
+    expect(container.querySelector('[name="scholarship_amount_year_eur"]')).toBeRequired()
+    expect(container.querySelector('[name="scholarship_level"]')).toBeRequired()
+    await user.selectOptions(select, 'non')
+    expect(container.querySelector('[name="scholarship_amount_year_eur"]')).toBeNull()
+  })
+
+  it('demande le lien et le revenu individuel du garant quand il y a un garant', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<CandidateForm apartments={mockApartments} />)
+    expect(container.querySelector('[name="g_monthly_income_eur"]')).toBeNull()
+    await user.click(screen.getByRole('radio', { name: /^oui$/i }))
+    expect(container.querySelector('[name="g_relationship"]')).toBeRequired()
+    expect(container.querySelector('[name="g_monthly_income_eur"]')).toBeRequired()
+    expect(screen.getByText(/revenu mensuel net du garant seul/i, { selector: 'label' })).toBeInTheDocument()
+    expect(screen.getByText(/revenus du seul garant \(pas du foyer\)/i)).toBeInTheDocument()
+  })
+})
+
+describe('CandidateForm — tous les champs obligatoires conditionnent le bouton (décision du 11/12/2026)', { timeout: 20_000 }, () => {
+  function makeFile(name: string) {
+    return new File([new Uint8Array(1024)], name, { type: 'application/pdf' })
+  }
+
+  async function fillEverythingButFields(user: ReturnType<typeof userEvent.setup>, container: HTMLElement) {
+    await user.click(screen.getByText(/Appartement 101/i).closest('button')!)
+    fireEvent.change(container.querySelector('input[name="desired_signing_date"]')!, { target: { value: '2026-09-15' } })
+    await user.click(screen.getByRole('radio', { name: /^non$/i }))
+    const fileInputs = document.querySelectorAll('input[type="file"]')
+    await user.upload(fileInputs[0] as HTMLInputElement, makeFile('identite.pdf'))
+    await user.upload(fileInputs[1] as HTMLInputElement, makeFile('revenus.pdf'))
+  }
+
+  it('formulaire vide : liste les champs à compléter', () => {
+    render(<CandidateForm apartments={mockApartments} />)
+    const item = screen.getByText(/complétez ou corrigez/i)
+    for (const label of ['Civilité', 'Prénom', 'Situation familiale', 'Nationalité', 'Pays de naissance', 'Êtes-vous boursier(e) ?']) {
+      expect(item).toHaveTextContent(label)
+    }
+  })
+
+  it('pièces, date, appartement et garant OK mais un champ vide : bouton désactivé et champ nommé', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<CandidateForm apartments={mockApartments} />)
+    await fillEverythingButFields(user, container)
+    fillFields(container, { ...CANDIDATE_FIELDS, nationality: '' })
+
+    expect(screen.getByRole('button', { name: /envoyer/i })).toBeDisabled()
+    expect(screen.getByText(/complétez ou corrigez/i)).toHaveTextContent(/^• Complétez ou corrigez : Nationalité$/)
+
+    fillFields(container, { nationality: 'Française' })
+    expect(screen.getByRole('button', { name: /envoyer/i })).toBeEnabled()
+    expect(screen.queryByText(/complétez ou corrigez/i)).not.toBeInTheDocument()
+  })
+
+  it('un montant mal formaté (symbole €) bloque le bouton', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<CandidateForm apartments={mockApartments} />)
+    await fillEverythingButFields(user, container)
+    fillFields(container, CANDIDATE_FIELDS)
+    expect(screen.getByRole('button', { name: /envoyer/i })).toBeEnabled()
+
+    fillFields(container, { monthly_income_eur: '1200€' })
+    expect(screen.getByRole('button', { name: /envoyer/i })).toBeDisabled()
+    expect(screen.getByText(/complétez ou corrigez/i)).toHaveTextContent('Votre revenu mensuel net (€)')
+  })
+
+  it('bourse « oui » : montant et échelon deviennent nécessaires pour activer le bouton', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<CandidateForm apartments={mockApartments} />)
+    await fillEverythingButFields(user, container)
+    fillFields(container, CANDIDATE_FIELDS)
+    await user.selectOptions(container.querySelector('[name="scholarship_status"]') as HTMLSelectElement, 'oui')
+
+    expect(screen.getByRole('button', { name: /envoyer/i })).toBeDisabled()
+    const item = screen.getByText(/complétez ou corrigez/i)
+    expect(item).toHaveTextContent('Montant annuel de la bourse (€)')
+    expect(item).toHaveTextContent('Échelon')
+
+    fillFields(container, { scholarship_amount_year_eur: '5 506', scholarship_level: '5' })
+    expect(screen.getByRole('button', { name: /envoyer/i })).toBeEnabled()
+  })
+
+  it('avec garant : les champs du garant sont nommés « (garant) »', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<CandidateForm apartments={mockApartments} />)
+    fillFields(container, CANDIDATE_FIELDS)
+    await user.click(screen.getByRole('radio', { name: /^oui$/i }))
+
+    const item = screen.getByText(/complétez ou corrigez/i)
+    expect(item).toHaveTextContent('Prénom (garant)')
+    expect(item).toHaveTextContent('Lien avec le garant,')
+    expect(item).not.toHaveTextContent('Lien avec le garant (garant)')
+    expect(item).not.toHaveTextContent('Nationalité')
   })
 })

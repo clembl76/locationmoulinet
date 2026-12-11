@@ -10,6 +10,15 @@ import { CANDIDATE_STATUS_LABELS } from '@/lib/candidateStatus'
 import CandidateActions from './CandidateActions'
 import EditableRow from './EditableRow'
 import AddDocumentForm from './AddDocumentForm'
+import {
+  NATIONALITIES,
+  COUNTRIES,
+  STUDIES_TYPES,
+  EMPLOYMENT_TYPES,
+  GUARANTOR_RELATIONSHIPS,
+  SCHOLARSHIP_LEVELS,
+  checkCandidateConsistency,
+} from '@/lib/tenantAttributes'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,6 +47,24 @@ const TITLE_OPTIONS = [
   { value: 'M.', label: 'M.' },
   { value: 'Mme', label: 'Mme' },
 ]
+
+// Listes du formulaire candidat ; une valeur déjà enregistrée hors liste reste affichée et sélectionnable.
+function listOptions(values: readonly string[], current: string | null) {
+  const all = current && !values.includes(current) ? [current, ...values] : values
+  return [{ value: '', label: '—' }, ...all.map(v => ({ value: v, label: v }))]
+}
+
+const EMPLOYMENT_OPTIONS = [{ value: '', label: '—' }, ...EMPLOYMENT_TYPES]
+const SCHOLARSHIP_OPTIONS = [
+  { value: '', label: '—' },
+  { value: 'oui', label: 'Oui' },
+  { value: 'non', label: 'Non' },
+  { value: 'non trouvee', label: 'Non trouvée (pas de justificatif)' },
+]
+
+function amountText(v: number | string | null): string | null {
+  return v === null || v === '' ? null : String(v)
+}
 
 const STATUS_COLORS: Record<string, string> = {
   pending:   'bg-blue-50 text-blue-700 border-blue-200',
@@ -69,6 +96,15 @@ export default async function CandidateDetailPage({
   const guarantorDocs = docs.filter(d => d.owner === 'guarantor')
   const canEdit = !isViewer
   const applicationId = detail.application_id
+
+  // Contrôle de cohérence (spec 11/12/2026 §7.3) : signale, ne bloque rien
+  const consistencyIssues = checkCandidateConsistency({
+    candidate: detail,
+    guarantor,
+    rentIncludingCharges: detail.rent_including_charges,
+    candidateDocumentCount: candidateDocs.length,
+    guarantorDocumentCount: guarantorDocs.length,
+  })
 
   const aptSelectOptions = apartmentOptions.map(a => ({
     value: a.id,
@@ -200,6 +236,62 @@ export default async function CandidateDetailPage({
             )}
           </section>
 
+          {/* Situation — attributs copiés vers tenants / lease_tenants à la signature */}
+          <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+            <h2 className="text-base font-semibold text-gray-900 mb-4">Situation</h2>
+            {canEdit ? (
+              <dl>
+                <EditableRow
+                  label="Nationalité" entity="candidate" id={detail.candidate_id} applicationId={applicationId}
+                  field="nationality" initialValue={detail.nationality} type="select"
+                  options={listOptions(NATIONALITIES, detail.nationality)}
+                />
+                <EditableRow
+                  label="Pays de naissance" entity="candidate" id={detail.candidate_id} applicationId={applicationId}
+                  field="birth_country" initialValue={detail.birth_country} type="select"
+                  options={listOptions(COUNTRIES, detail.birth_country)}
+                />
+                <EditableRow
+                  label="Type d'études" entity="candidate" id={detail.candidate_id} applicationId={applicationId}
+                  field="studies_type" initialValue={detail.studies_type} type="select"
+                  options={listOptions(STUDIES_TYPES, detail.studies_type)}
+                />
+                <EditableRow
+                  label="Établissement" entity="candidate" id={detail.candidate_id} applicationId={applicationId}
+                  field="studies_institution" initialValue={detail.studies_institution} type="text"
+                />
+                <EditableRow
+                  label="Programme / spécialité" entity="candidate" id={detail.candidate_id} applicationId={applicationId}
+                  field="studies_program" initialValue={detail.studies_program} type="text"
+                />
+                <EditableRow
+                  label="Activité rémunérée" entity="candidate" id={detail.candidate_id} applicationId={applicationId}
+                  field="employment_type" initialValue={detail.employment_type} type="select" options={EMPLOYMENT_OPTIONS}
+                />
+                <EditableRow
+                  label="Revenu mensuel net" entity="candidate" id={detail.candidate_id} applicationId={applicationId}
+                  field="monthly_income_eur" initialValue={amountText(detail.monthly_income_eur)} type="text" format="income"
+                />
+                <EditableRow
+                  label="Boursier(e)" entity="candidate" id={detail.candidate_id} applicationId={applicationId}
+                  field="scholarship_status" initialValue={detail.scholarship_status} type="select" options={SCHOLARSHIP_OPTIONS}
+                />
+                <EditableRow
+                  label="Montant annuel de bourse" entity="candidate" id={detail.candidate_id} applicationId={applicationId}
+                  field="scholarship_amount_year_eur" initialValue={amountText(detail.scholarship_amount_year_eur)}
+                  type="text" format="yearlyAmount"
+                />
+                <EditableRow
+                  label="Échelon" entity="candidate" id={detail.candidate_id} applicationId={applicationId}
+                  field="scholarship_level" initialValue={detail.scholarship_level} type="select"
+                  options={listOptions(SCHOLARSHIP_LEVELS, detail.scholarship_level)}
+                />
+              </dl>
+            ) : (
+              <ReadOnlySituationInfo detail={detail} />
+            )}
+          </section>
+
           {/* Garant */}
           {guarantor ? (
             <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
@@ -238,6 +330,15 @@ export default async function CandidateDetailPage({
                     label="Adresse" entity="guarantor" id={guarantor.id} applicationId={applicationId}
                     field="address" initialValue={guarantor.address} type="text"
                   />
+                  <EditableRow
+                    label="Lien" entity="guarantor" id={guarantor.id} applicationId={applicationId}
+                    field="relationship" initialValue={guarantor.relationship} type="select"
+                    options={listOptions(GUARANTOR_RELATIONSHIPS, guarantor.relationship)}
+                  />
+                  <EditableRow
+                    label="Revenu mensuel (garant seul)" entity="guarantor" id={guarantor.id} applicationId={applicationId}
+                    field="monthly_income_eur" initialValue={amountText(guarantor.monthly_income_eur)} type="text" format="income"
+                  />
                 </dl>
               ) : (
                 <ReadOnlyGuarantorInfo guarantor={guarantor} />
@@ -254,6 +355,25 @@ export default async function CandidateDetailPage({
 
         {/* ── Colonne droite ─────────────────────────────────────────────────── */}
         <div className="w-full lg:w-72 lg:shrink-0 space-y-4">
+
+          {/* Contrôle de cohérence (§7.3) — signale à l'administratrice, ne bloque pas */}
+          <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <h2 className="text-base font-semibold text-gray-900 mb-3">Contrôle de cohérence</h2>
+            {consistencyIssues.length === 0 ? (
+              <p className="text-sm text-green-700">Aucune incohérence détectée.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {consistencyIssues.map(issue => (
+                  <li key={issue} className="text-sm text-amber-800 bg-amber-50 rounded-lg px-3 py-1.5">
+                    {issue}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-xs text-gray-400 mt-3">
+              Nationalité et pièce d{"'"}identité : concordance à vérifier à l{"'"}œil (pas de lecture automatique des pièces).
+            </p>
+          </section>
 
           {/* Actions */}
           <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
@@ -433,6 +553,40 @@ function ReadOnlyGuarantorInfo({ guarantor }: { guarantor: NonNullable<Awaited<R
       <ReadOnlyRow label="Date de naissance" value={fmtDate(guarantor.birth_date)} />
       <ReadOnlyRow label="Lieu de naissance" value={guarantor.birth_place} />
       <ReadOnlyRow label="Adresse" value={guarantor.address} />
+      <ReadOnlyRow label="Lien" value={guarantor.relationship} />
+      <ReadOnlyRow
+        label="Revenu mensuel (garant seul)"
+        value={amountText(guarantor.monthly_income_eur) && fmtIncome(Number(guarantor.monthly_income_eur))}
+      />
+    </dl>
+  )
+}
+
+function ReadOnlySituationInfo({ detail }: { detail: NonNullable<Awaited<ReturnType<typeof getCandidateDetail>>> }) {
+  const employment = EMPLOYMENT_TYPES.find(e => e.value === detail.employment_type)?.label ?? detail.employment_type
+  const scholarship = SCHOLARSHIP_OPTIONS.find(o => o.value === detail.scholarship_status && o.value)?.label ?? null
+  return (
+    <dl>
+      <ReadOnlyRow label="Nationalité" value={detail.nationality} />
+      <ReadOnlyRow label="Pays de naissance" value={detail.birth_country} />
+      <ReadOnlyRow label="Type d'études" value={detail.studies_type} />
+      <ReadOnlyRow label="Établissement" value={detail.studies_institution} />
+      <ReadOnlyRow label="Programme / spécialité" value={detail.studies_program} />
+      <ReadOnlyRow label="Activité rémunérée" value={employment} />
+      <ReadOnlyRow
+        label="Revenu mensuel net"
+        value={amountText(detail.monthly_income_eur) && fmtIncome(Number(detail.monthly_income_eur))}
+      />
+      <ReadOnlyRow label="Boursier(e)" value={scholarship} />
+      {detail.scholarship_status === 'oui' && (
+        <>
+          <ReadOnlyRow
+            label="Montant annuel de bourse"
+            value={amountText(detail.scholarship_amount_year_eur) && `${Number(detail.scholarship_amount_year_eur).toLocaleString('fr-FR')} €/an`}
+          />
+          <ReadOnlyRow label="Échelon" value={detail.scholarship_level} />
+        </>
+      )}
     </dl>
   )
 }

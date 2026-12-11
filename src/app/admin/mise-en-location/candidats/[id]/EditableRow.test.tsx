@@ -214,6 +214,63 @@ describe('EditableRow — prop format (clé, jamais une fonction — cf. crash r
     expect(screen.getByRole('button', { name: /^1.500 €\/mois$/ })).toBeInTheDocument()
   })
 
+  it.each([
+    ['1 300,75', /^1.300,75 €\/mois$/],
+    ['1 300,75', /^1.300,75 €\/mois$/],
+    ['1200 €', /^1.200 €\/mois$/],
+    ['850.5', /^850,5 €\/mois$/],
+  ])('régression QA 11/12 : après saisie de « %s », affiche le montant et jamais NaN', async (typed, expected) => {
+    const user = userEvent.setup()
+    render(
+      <EditableRow
+        label="Revenu mensuel net" entity="candidate" id="c1" applicationId="app-1"
+        field="monthly_income_eur" initialValue="1250.5" type="text" format="income"
+      />
+    )
+    await user.click(screen.getByRole('button', { name: /€\/mois$/ }))
+    const input = screen.getByDisplayValue('1250.5')
+    await user.clear(input)
+    await user.type(input, `${typed}{Enter}`)
+
+    expect(mockUpdateCandidate).toHaveBeenCalledWith('c1', 'monthly_income_eur', typed.trim(), 'app-1')
+    expect(await screen.findByRole('button', { name: expected })).toBeInTheDocument()
+    expect(screen.queryByText(/NaN/)).toBeNull()
+  })
+
+  it('format="yearlyAmount" : saisie française affichée correctement après enregistrement', async () => {
+    const user = userEvent.setup()
+    render(
+      <EditableRow
+        label="Montant annuel de bourse" entity="candidate" id="c1" applicationId="app-1"
+        field="scholarship_amount_year_eur" initialValue={null} type="text" format="yearlyAmount"
+      />
+    )
+    await user.click(screen.getByRole('button', { name: '—' }))
+    await user.type(screen.getByRole('textbox'), '5 506,50{Enter}')
+
+    expect(await screen.findByRole('button', { name: /^5.506,5 €\/an$/ })).toBeInTheDocument()
+  })
+
+  it('montant illisible : affiche le texte saisi plutôt que « NaN »', () => {
+    render(
+      <EditableRow
+        label="Revenu mensuel net" entity="candidate" id="c1" applicationId="app-1"
+        field="monthly_income_eur" initialValue="beaucoup" type="text" format="income"
+      />
+    )
+    expect(screen.getByRole('button', { name: 'beaucoup' })).toBeInTheDocument()
+  })
+
+  it('format="yearlyAmount" affiche un montant annuel (bourse)', () => {
+    render(
+      <EditableRow
+        label="Montant annuel de bourse" entity="candidate" id="c1" applicationId="app-1"
+        field="scholarship_amount_year_eur" initialValue="5506.5" type="text" format="yearlyAmount"
+      />
+    )
+    expect(screen.getByRole('button', { name: /^5.506,5 €\/an$/ })).toBeInTheDocument()
+  })
+
   it('format="date" affiche une date longue en français à partir d\'une valeur ISO', () => {
     render(
       <EditableRow
