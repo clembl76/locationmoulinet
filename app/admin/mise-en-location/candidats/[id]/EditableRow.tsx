@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition, useRef } from 'react'
+import { useState, useTransition, useRef, useEffect, useId } from 'react'
 import {
   updateCandidateFieldAction,
   updateGuarantorFieldAction,
@@ -59,7 +59,8 @@ const FORMATTERS: Record<EditableFormat, (value: string) => string> = {
   yearlyAmount: v => fmtAmount(v, '€/an'),
 }
 
-const inputCls = 'border border-gray-200 rounded px-1.5 py-1 text-sm w-full max-w-xs focus:outline-none focus:ring-1 focus:ring-teal/40'
+// Hauteur tactile ≥ 44px sous 768px : règle de base dans app/globals.css (champs de saisie).
+const inputCls = 'border border-gray-200 rounded px-1.5 py-1 text-sm w-full max-w-xs bg-white focus:outline-none focus:ring-2 focus:ring-teal/40'
 
 export default function EditableRow({
   label,
@@ -90,6 +91,23 @@ export default function EditableRow({
   const inputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const selectRef = useRef<HTMLSelectElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  // Après Entrée, Échap ou un choix dans la liste, le focus revient sur le bouton de la ligne
+  // (sinon il retombe en haut de page pour un utilisateur clavier). Pas après un clic ailleurs.
+  const refocusRef = useRef(false)
+  const errorId = useId()
+
+  useEffect(() => {
+    if (!editing && refocusRef.current) {
+      refocusRef.current = false
+      buttonRef.current?.focus()
+    }
+  }, [editing])
+
+  function stopEditing(refocus: boolean) {
+    refocusRef.current = refocus
+    setEditing(false)
+  }
 
   function startEdit() {
     setError(null)
@@ -98,15 +116,15 @@ export default function EditableRow({
     setTimeout(() => (inputRef.current ?? textareaRef.current ?? selectRef.current)?.focus(), 0)
   }
 
-  function commit(newValue: string) {
+  function commit(newValue: string, refocus = false) {
     const normalized = newValue.trim()
     if (normalized === (value ?? '')) {
-      setEditing(false)
+      stopEditing(refocus)
       return
     }
     const prev = value
     setValue(normalized || null)
-    setEditing(false)
+    stopEditing(refocus)
     startTransition(async () => {
       const r = await ACTIONS[entity](id, field, normalized, applicationId)
       if (!r.ok) {
@@ -128,8 +146,10 @@ export default function EditableRow({
       <select
         ref={selectRef}
         value={draft}
-        onChange={e => { setDraft(e.target.value); commit(e.target.value) }}
+        onChange={e => { setDraft(e.target.value); commit(e.target.value, true) }}
         onBlur={() => setEditing(false)}
+        onKeyDown={e => { if (e.key === 'Escape') stopEditing(true) }}
+        aria-label={label}
         className={inputCls}
       >
         {options!.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -142,7 +162,8 @@ export default function EditableRow({
         value={draft}
         onChange={e => setDraft(e.target.value)}
         onBlur={e => commit(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Escape') setEditing(false) }}
+        onKeyDown={e => { if (e.key === 'Escape') stopEditing(true) }}
+        aria-label={label}
         rows={3}
         className={inputCls + ' max-w-none'}
       />
@@ -156,28 +177,35 @@ export default function EditableRow({
         onChange={e => setDraft(e.target.value)}
         onBlur={e => commit(e.target.value)}
         onKeyDown={e => {
-          if (e.key === 'Enter') commit(draft)
-          if (e.key === 'Escape') setEditing(false)
+          // preventDefault : sinon l'appui sur Entrée « clique » le bouton qui reprend le focus et rouvre l'édition
+          if (e.key === 'Enter') { e.preventDefault(); commit(draft, true) }
+          if (e.key === 'Escape') stopEditing(true)
         }}
+        aria-label={label}
         className={inputCls}
       />
     )
   }
 
+  // Mobile : libellé au-dessus de la valeur (la colonne de 176px écraserait la valeur à 375px).
   return (
-    <div className="flex gap-4 py-2 border-b border-gray-50 last:border-0">
-      <dt className="text-sm text-gray-400 w-44 shrink-0 pt-0.5">{label}</dt>
+    <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-4 py-2 border-b border-gray-50 last:border-0">
+      <dt className="text-sm text-gray-400 sm:w-44 sm:shrink-0 sm:pt-0.5">{label}</dt>
       <dd className="text-sm flex-1 min-w-0">
         {editing ? editor : (
           <button
+            ref={buttonRef}
             type="button"
             onClick={startEdit}
-            className="text-left w-full rounded px-1 -mx-1 hover:bg-gray-50 transition-colors text-gray-900"
+            // Nom annoncé : « Modifier Prénom : Jean » (la valeur seule ne dit pas quel champ on modifie)
+            aria-label={`Modifier ${label} : ${display ?? 'non renseigné'}`}
+            aria-describedby={error ? errorId : undefined}
+            className="text-left w-full min-h-11 md:min-h-0 rounded px-1 -mx-1 hover:bg-gray-50 transition-colors text-gray-900"
           >
-            {display ?? <span className="text-gray-300">—</span>}
+            {display ?? <span className="text-gray-400">—</span>}
           </button>
         )}
-        {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
+        {error && <p id={errorId} role="alert" className="text-xs text-red-600 mt-1">{error}</p>}
       </dd>
     </div>
   )

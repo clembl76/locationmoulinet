@@ -150,3 +150,50 @@ describe('CandidateActions — statuts terminaux', () => {
     expect(screen.getByText('Plus intéressé')).toBeInTheDocument()
   })
 })
+
+describe('CandidateActions — accessibilité', () => {
+  it('explique pourquoi Rejeter / Choisir sont désactivés, puis retire l’explication', async () => {
+    const user = userEvent.setup()
+    render(<CandidateActions {...defaultProps} currentStatus="pending" />)
+    const hint = 'Cochez « Revenus vérifiés » pour rejeter ou choisir ce candidat.'
+    expect(screen.getByRole('button', { name: 'Rejeter' })).toHaveAccessibleDescription(hint)
+    expect(screen.getByRole('button', { name: 'Choisir' })).toHaveAccessibleDescription(hint)
+
+    await user.click(screen.getByLabelText('Revenus vérifiés'))
+    expect(screen.queryByText(hint)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Choisir' })).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('pendant l’envoi, les boutons gardent un nom explicite (pas « … »)', async () => {
+    const user = userEvent.setup()
+    mockUpdateApplicationStatus.mockReturnValue(new Promise(() => {}))
+    render(<CandidateActions {...defaultProps} currentStatus="pending" />)
+    await user.click(screen.getByLabelText('Revenus vérifiés'))
+    await user.click(screen.getByRole('button', { name: 'Choisir' }))
+    expect(await screen.findByRole('button', { name: 'Choisir…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Rejeter…' })).toBeDisabled()
+  })
+
+  it('annonce les avertissements (role=status) sans faire lire les pictogrammes', async () => {
+    const user = userEvent.setup()
+    mockUpdateApplicationStatus.mockResolvedValue({ ok: true, warnings: ['Contrôle de cohérence : Bourse « oui » sans montant annuel.'] })
+    const { rerender } = render(<CandidateActions {...defaultProps} currentStatus="pending" />)
+    await user.click(screen.getByLabelText('Revenus vérifiés'))
+    await user.click(screen.getByRole('button', { name: 'Choisir' }))
+    await waitFor(() => expect(mockUpdateApplicationStatus).toHaveBeenCalled())
+    // La page est revalidée côté serveur : le composant reçoit le nouveau statut et garde ses avertissements.
+    rerender(<CandidateActions {...defaultProps} currentStatus="accepted" />)
+
+    const status = await screen.findByRole('status')
+    expect(status).toHaveTextContent('Bourse « oui » sans montant annuel.')
+    expect(status.querySelector('[aria-hidden="true"]')).toHaveTextContent('⚠️')
+  })
+
+  it("annonce l'erreur de signature (role=alert)", async () => {
+    const user = userEvent.setup()
+    mockSignLease.mockResolvedValue({ ok: false, error: 'Candidature introuvable' })
+    render(<CandidateActions {...defaultProps} currentStatus="accepted" />)
+    await user.click(screen.getByRole('button', { name: 'Bail signé' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Candidature introuvable')
+  })
+})

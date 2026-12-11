@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState, useTransition, useId } from 'react'
 import { updateApplicationStatusAction, signLeaseAction } from './actions'
 import { buttonClass } from '@/lib/buttonStyles'
 
@@ -47,6 +47,7 @@ export default function CandidateActions({
   const [signError, setSignError] = useState<string | null>(null)
   const [signDone, setSignDone] = useState(false)
   const [warnings, setWarnings] = useState<string[]>([])
+  const hintId = useId()
 
   const isTerminal = ['accepted', 'rejected', 'withdrawn', 'signed'].includes(currentStatus)
 
@@ -94,10 +95,10 @@ export default function CandidateActions({
   }
 
   const warningsBanner = warnings.length > 0 && (
-    <div className="space-y-1.5">
+    <div role="status" className="space-y-1.5">
       {warnings.map((w, i) => (
         <p key={i} className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          ⚠️ {w}
+          <span aria-hidden="true">⚠️ </span>{w}
         </p>
       ))}
     </div>
@@ -108,7 +109,7 @@ export default function CandidateActions({
     return (
       <div className="space-y-3">
         <div className="flex items-center gap-2 p-3 rounded-xl bg-green-50 border border-green-200">
-          <span className="text-green-600 font-bold">✓</span>
+          <span className="text-green-600 font-bold" aria-hidden="true">✓</span>
           <span className="text-sm font-medium text-green-800">Bail signé — locataire créé</span>
         </div>
         {warningsBanner}
@@ -127,11 +128,12 @@ export default function CandidateActions({
     return (
       <div className="space-y-3">
         <div className="flex items-center gap-2 p-3 rounded-xl bg-green-50 border border-green-200">
-          <span className="text-green-600 font-bold">✓</span>
+          <span className="text-green-600 font-bold" aria-hidden="true">✓</span>
           <span className="text-sm font-medium text-green-800">Candidat retenu</span>
         </div>
         {warningsBanner}
         <button
+          type="button"
           onClick={handleSign}
           disabled={pending}
           className={buttonClass({ fullWidth: true })}
@@ -139,9 +141,10 @@ export default function CandidateActions({
           {pending ? 'Création en cours…' : 'Bail signé'}
         </button>
         {signError && (
-          <p className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">{signError}</p>
+          <p role="alert" className="text-xs text-red-700 bg-red-50 rounded-lg px-3 py-2">{signError}</p>
         )}
         <button
+          type="button"
           onClick={() => handleStatus('withdrawn')}
           disabled={pending}
           className={buttonClass({ variant: 'secondary', fullWidth: true })}
@@ -157,7 +160,7 @@ export default function CandidateActions({
     return (
       <div className="p-3 rounded-xl bg-red-50 border border-red-200">
         <p className="text-sm font-medium text-red-800">Candidat rejeté</p>
-        <p className="text-xs text-red-500 mt-0.5">Les actions ne sont plus disponibles.</p>
+        <p className="text-xs text-red-700 mt-0.5">Les actions ne sont plus disponibles.</p>
       </div>
     )
   }
@@ -199,21 +202,28 @@ export default function CandidateActions({
         <span className="text-sm font-medium text-gray-700">Revenus vérifiés</span>
       </label>
 
-      {/* Rejeter + Choisir */}
+      {/* Rejeter + Choisir — désactivés tant que les revenus ne sont pas vérifiés : on dit pourquoi */}
+      {!incomeChecked && (
+        <p id={hintId} className="text-xs text-gray-500">Cochez « Revenus vérifiés » pour rejeter ou choisir ce candidat.</p>
+      )}
       <div className="flex gap-2">
         <button
+          type="button"
           onClick={() => handleStatus('rejected')}
           disabled={!incomeChecked || pending}
+          aria-describedby={!incomeChecked ? hintId : undefined}
           className={buttonClass({ variant: 'danger', className: 'flex-1' })}
         >
-          {pending ? '…' : 'Rejeter'}
+          {pending ? 'Rejeter…' : 'Rejeter'}
         </button>
         <button
+          type="button"
           onClick={() => handleStatus('accepted')}
           disabled={!incomeChecked || pending}
+          aria-describedby={!incomeChecked ? hintId : undefined}
           className={buttonClass({ variant: 'success', className: 'flex-1' })}
         >
-          {pending ? '…' : 'Choisir'}
+          {pending ? 'Choisir…' : 'Choisir'}
         </button>
       </div>
 

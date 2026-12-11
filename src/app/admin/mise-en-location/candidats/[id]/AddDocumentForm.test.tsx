@@ -146,3 +146,52 @@ describe('AddDocumentForm — soumission', () => {
     expect(screen.getByRole('button', { name: 'Ajouter' })).toBeInTheDocument()
   })
 })
+
+describe('AddDocumentForm — accessibilité', () => {
+  const props = { applicationId: 'app-1', aptNumber: '24', candidateLastName: 'Dupont', hasGuarantor: true }
+
+  it('groupe le choix Candidat / Garant dans un fieldset nommé et nomme le champ fichier', async () => {
+    const user = userEvent.setup()
+    render(<AddDocumentForm {...props} />)
+    await user.click(screen.getByRole('button', { name: /ajouter un document/i }))
+
+    const group = screen.getByRole('group', { name: 'Document du' })
+    expect(group).toContainElement(screen.getByRole('radio', { name: 'Candidat' }))
+    expect(group).toContainElement(screen.getByRole('radio', { name: 'Garant' }))
+    expect(screen.getByLabelText('Fichier')).toHaveAttribute('type', 'file')
+  })
+
+  it("place le focus sur le premier choix à l'ouverture, puis le rend au bouton à l'annulation", async () => {
+    const user = userEvent.setup()
+    render(<AddDocumentForm {...props} />)
+    await user.click(screen.getByRole('button', { name: /ajouter un document/i }))
+    expect(screen.getByRole('radio', { name: 'Candidat' })).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Annuler' }))
+    expect(screen.getByRole('button', { name: /ajouter un document/i })).toHaveFocus()
+  })
+
+  it("annonce l'erreur d'envoi et la rattache au champ fichier", async () => {
+    mockAddDocument.mockResolvedValueOnce({ ok: false, error: 'Échec de l’envoi vers Drive' })
+    const user = userEvent.setup()
+    render(<AddDocumentForm {...props} />)
+    await user.click(screen.getByRole('button', { name: /ajouter un document/i }))
+    await user.upload(screen.getByLabelText('Fichier'), new File(['%PDF'], 'piece.pdf', { type: 'application/pdf' }))
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Échec de l’envoi vers Drive')
+    const input = screen.getByLabelText('Fichier')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAccessibleDescription('Échec de l’envoi vers Drive')
+  })
+
+  it("rend le focus au bouton d'ouverture après un ajout réussi", async () => {
+    const user = userEvent.setup()
+    render(<AddDocumentForm {...props} />)
+    await user.click(screen.getByRole('button', { name: /ajouter un document/i }))
+    await user.upload(screen.getByLabelText('Fichier'), new File(['%PDF'], 'piece.pdf', { type: 'application/pdf' }))
+    await user.click(screen.getByRole('button', { name: 'Ajouter' }))
+
+    expect(await screen.findByRole('button', { name: /ajouter un document/i })).toHaveFocus()
+  })
+})

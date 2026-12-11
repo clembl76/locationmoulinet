@@ -70,7 +70,7 @@ const STATUS_COLORS: Record<string, string> = {
   pending:   'bg-blue-50 text-blue-700 border-blue-200',
   accepted:  'bg-green-50 text-green-700 border-green-200',
   rejected:  'bg-red-50 text-red-700 border-red-200',
-  withdrawn: 'bg-gray-100 text-gray-500 border-gray-200',
+  withdrawn: 'bg-gray-100 text-gray-600 border-gray-200',
   signed:    'bg-green-100 text-green-800 border-green-300',
 }
 
@@ -115,10 +115,10 @@ export default async function CandidateDetailPage({
     <div className="space-y-6">
 
       {/* Header */}
-      <div className="flex items-start justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <a href="/admin/mise-en-location"
-            className="text-sm text-teal hover:underline mb-2 block">
+            className="text-sm text-teal hover:underline mb-2 inline-flex items-center min-h-11 md:min-h-0">
             ← Mise en location
           </a>
           <h1 className="text-2xl font-bold text-gray-900">
@@ -129,9 +129,10 @@ export default async function CandidateDetailPage({
             {detail.floor_label && ` · ${detail.floor_label}`}
           </p>
         </div>
-        <div className={`text-sm font-semibold px-3 py-1.5 rounded-xl border ${STATUS_COLORS[detail.status] ?? 'bg-gray-100 text-gray-500 border-gray-200'}`}>
+        <p className={`self-start text-sm font-semibold px-3 py-1.5 rounded-xl border ${STATUS_COLORS[detail.status] ?? 'bg-gray-100 text-gray-600 border-gray-200'}`}>
+          <span className="sr-only">Statut : </span>
           {CANDIDATE_STATUS_LABELS[detail.status] ?? detail.status}
-        </div>
+        </p>
       </div>
 
       {/* Layout 2 colonnes */}
@@ -141,8 +142,8 @@ export default async function CandidateDetailPage({
         <div className="flex-1 min-w-0 space-y-6">
 
           {/* Demande de bail — EN PREMIER */}
-          <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-            <h2 className="text-base font-semibold text-gray-900 mb-4">Demande de bail</h2>
+          <section aria-labelledby="section-bail" className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+            <h2 id="section-bail" className="text-base font-semibold text-gray-900 mb-4">Demande de bail</h2>
             {canEdit ? (
               <dl>
                 <EditableRow
@@ -194,8 +195,8 @@ export default async function CandidateDetailPage({
           </section>
 
           {/* Candidat */}
-          <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-            <h2 className="text-base font-semibold text-gray-900 mb-4">Candidat</h2>
+          <section aria-labelledby="section-candidat" className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+            <h2 id="section-candidat" className="text-base font-semibold text-gray-900 mb-4">Candidat</h2>
             {canEdit ? (
               <dl>
                 <EditableRow
@@ -237,8 +238,8 @@ export default async function CandidateDetailPage({
           </section>
 
           {/* Situation — attributs copiés vers tenants / lease_tenants à la signature */}
-          <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-            <h2 className="text-base font-semibold text-gray-900 mb-4">Situation</h2>
+          <section aria-labelledby="section-situation" className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+            <h2 id="section-situation" className="text-base font-semibold text-gray-900 mb-4">Situation</h2>
             {canEdit ? (
               <dl>
                 <EditableRow
@@ -294,8 +295,8 @@ export default async function CandidateDetailPage({
 
           {/* Garant */}
           {guarantor ? (
-            <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-              <h2 className="text-base font-semibold text-gray-900 mb-4">Garant</h2>
+            <section aria-labelledby="section-garant" className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+              <h2 id="section-garant" className="text-base font-semibold text-gray-900 mb-4">Garant</h2>
               {canEdit ? (
                 <dl>
                   <EditableRow
@@ -345,8 +346,8 @@ export default async function CandidateDetailPage({
               )}
             </section>
           ) : (
-            <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-              <h2 className="text-base font-semibold text-gray-900 mb-2">Garant</h2>
+            <section aria-labelledby="section-garant" className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+              <h2 id="section-garant" className="text-base font-semibold text-gray-900 mb-2">Garant</h2>
               <p className="text-sm text-gray-400 italic">Pas de garant déclaré.</p>
             </section>
           )}
@@ -357,8 +358,8 @@ export default async function CandidateDetailPage({
         <div className="w-full lg:w-72 lg:shrink-0 space-y-4">
 
           {/* Contrôle de cohérence (§7.3) — signale à l'administratrice, ne bloque pas */}
-          <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-            <h2 className="text-base font-semibold text-gray-900 mb-3">Contrôle de cohérence</h2>
+          <section aria-labelledby="section-coherence" className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <h2 id="section-coherence" className="text-base font-semibold text-gray-900 mb-3">Contrôle de cohérence</h2>
             {consistencyIssues.length === 0 ? (
               <p className="text-sm text-green-700">Aucune incohérence détectée.</p>
             ) : (
@@ -376,8 +377,8 @@ export default async function CandidateDetailPage({
           </section>
 
           {/* Actions */}
-          <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-            <h2 className="text-base font-semibold text-gray-900 mb-4">Actions</h2>
+          <section aria-labelledby="section-actions" className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <h2 id="section-actions" className="text-base font-semibold text-gray-900 mb-4">Actions</h2>
             {isViewer ? (
               <p className="text-sm text-gray-400 italic">Accès lecture seule.</p>
             ) : <CandidateActions
@@ -412,9 +413,9 @@ export default async function CandidateDetailPage({
           </section>
 
           {/* Documents */}
-          <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-            <h2 className="text-base font-semibold text-gray-900 mb-3">
-              Documents
+          <section aria-labelledby="section-documents" className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <h2 id="section-documents" className="text-base font-semibold text-gray-900 mb-3">
+              Documents{' '}
               {docs.length > 0 && (
                 <span className="ml-2 text-sm font-normal text-gray-400">
                   {docs.length} fichier{docs.length > 1 ? 's' : ''}
@@ -428,19 +429,20 @@ export default async function CandidateDetailPage({
               <div className="space-y-4 mb-3">
                 {candidateDocs.length > 0 && (
                   <div>
-                    <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Candidat</p>
+                    <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Candidat</h3>
                     <ul className="space-y-1.5">
                       {candidateDocs.map((doc, i) => (
                         <li key={i} className="text-sm">
                           {doc.drive_url ? (
                             <a href={doc.drive_url} target="_blank" rel="noopener noreferrer"
-                              className="text-teal hover:underline flex items-center gap-1.5">
-                              <span className="text-gray-300 text-xs">📄</span>
+                              className="text-teal hover:underline flex items-center gap-1.5 min-h-11 md:min-h-0">
+                              <span className="text-xs" aria-hidden="true">📄</span>
                               <span className="truncate">{doc.file_name || 'Document'}</span>
+                              <span className="sr-only"> (s{"'"}ouvre dans un nouvel onglet)</span>
                             </a>
                           ) : (
                             <span className="text-gray-600 flex items-center gap-1.5">
-                              <span className="text-gray-300 text-xs">📄</span>
+                              <span className="text-xs" aria-hidden="true">📄</span>
                               <span className="truncate">{doc.file_name || 'Document'}</span>
                             </span>
                           )}
@@ -451,19 +453,20 @@ export default async function CandidateDetailPage({
                 )}
                 {guarantorDocs.length > 0 && (
                   <div>
-                    <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Garant</p>
+                    <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Garant</h3>
                     <ul className="space-y-1.5">
                       {guarantorDocs.map((doc, i) => (
                         <li key={i} className="text-sm">
                           {doc.drive_url ? (
                             <a href={doc.drive_url} target="_blank" rel="noopener noreferrer"
-                              className="text-teal hover:underline flex items-center gap-1.5">
-                              <span className="text-gray-300 text-xs">📄</span>
+                              className="text-teal hover:underline flex items-center gap-1.5 min-h-11 md:min-h-0">
+                              <span className="text-xs" aria-hidden="true">📄</span>
                               <span className="truncate">{doc.file_name || 'Document'}</span>
+                              <span className="sr-only"> (s{"'"}ouvre dans un nouvel onglet)</span>
                             </a>
                           ) : (
                             <span className="text-gray-600 flex items-center gap-1.5">
-                              <span className="text-gray-300 text-xs">📄</span>
+                              <span className="text-xs" aria-hidden="true">📄</span>
                               <span className="truncate">{doc.file_name || 'Document'}</span>
                             </span>
                           )}
@@ -496,9 +499,9 @@ export default async function CandidateDetailPage({
 
 function ReadOnlyRow({ label, value }: { label: string; value: string | null | undefined }) {
   return (
-    <div className="flex gap-4 py-2 border-b border-gray-50 last:border-0">
-      <dt className="text-sm text-gray-400 w-44 shrink-0">{label}</dt>
-      <dd className="text-sm text-gray-900">{value || '—'}</dd>
+    <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-4 py-2 border-b border-gray-50 last:border-0">
+      <dt className="text-sm text-gray-400 sm:w-44 sm:shrink-0">{label}</dt>
+      <dd className="text-sm text-gray-900">{value || <><span aria-hidden="true">—</span><span className="sr-only">non renseigné</span></>}</dd>
     </div>
   )
 }

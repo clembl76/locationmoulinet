@@ -2,6 +2,14 @@
 
 ## [Non publié]
 
+### 2026-12-11 — Accessibilité de la fiche candidat admin
+- Suite de l'audit `reports/REPORT_2026-12-11_accessibilite.md` (plan d'action, point 7), dont la fiche candidat était restée hors périmètre
+- **Lignes éditables (`EditableRow`)** : bouton annoncé « Modifier {libellé} : {valeur} » (« non renseigné » si vide), champ en édition nommé par le libellé de la ligne (texte, liste, zone de texte), erreur d'enregistrement annoncée (`role="alert"`) et rattachée au bouton, focus rendu au bouton après Entrée, Échap ou un choix dans la liste. Correction au passage : sans `preventDefault`, Entrée « cliquait » le bouton qui reprenait le focus et rouvrait l'édition. Zone tactile de 44 px sur mobile, libellé au-dessus de la valeur sous 640 px
+- **Ajout de document** : choix Candidat / Garant en `<fieldset>`/`<legend>` (« Document du »), champ fichier libellé, erreur annoncée et rattachée au champ, focus sur le premier choix à l'ouverture et retour sur « + Ajouter un document » à la fermeture
+- **Actions** : Rejeter / Choisir expliquent pourquoi ils sont désactivés (« Cochez « Revenus vérifiés »… »), libellés explicites pendant l'envoi (« Choisir… » au lieu de « … »), avertissements en `role="status"`, erreur de signature en `role="alert"`, pictogrammes masqués aux lecteurs d'écran, contraste du texte rouge sur fond rouge pâle corrigé
+- **Page** : sections nommées par leur titre, statut annoncé « Statut : … », sous-titres Candidat / Garant des documents en `h3`, liens vers Drive signalant l'ouverture dans un nouvel onglet, valeurs vides annoncées « non renseigné » en lecture seule, en-tête et lignes empilés sur mobile
+- Tests : `EditableRow.test.tsx`, `AddDocumentForm.test.tsx`, `CandidateActions.test.tsx`
+
 ### 2026-12-11 — Formulaire candidat : réserves mineures du rapport QA (décisions de Clémentine)
 - Tous les champs sont obligatoires, y compris l'échelon de bourse quand la bourse est « oui » (formulaire et serveur). Le bouton d'envoi ne s'active que lorsque tous les champs sont remplis et bien formatés ; l'encadré « Pour activer le bouton d'envoi » liste les champs à compléter ou corriger (suffixe « (garant) » pour ceux du garant). Les pièces justificatives restent inchangées
 - Nationalité et pays de naissance : listes déroulantes (Française / France en tête), plus de saisie libre
