@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import type { AdminApartment } from '@/lib/adminData'
 import { getRentPaymentStatus, formatEuros } from '@/lib/rentStatus'
 
@@ -33,7 +34,7 @@ function PaymentBadge({ apt }: { apt: AdminApartment }) {
         Partiel — {formatEuros(apt.amount_received_this_month)} / {formatEuros(apt.amount_expected_this_month)}
       </span>
     )
-  return <span className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">Non encaissé</span>
+  return <span className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">Non encaissé</span>
 }
 
 function StatusBadge({ apt }: { apt: AdminApartment }) {
@@ -54,8 +55,10 @@ function Toggle({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`text-xs font-semibold px-3 py-1 rounded-full border transition-all ${
+      aria-pressed={active}
+      className={`min-h-11 md:min-h-0 text-xs font-semibold px-3 py-1 rounded-full border transition-all ${
         active ? colorCls : 'bg-gray-50 text-gray-400 border-gray-200'
       }`}
     >
@@ -65,8 +68,30 @@ function Toggle({
 }
 
 function SortArrow({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; sortDir: SortDir }) {
-  if (col !== sortKey) return <span className="text-gray-200 ml-1">↕</span>
-  return <span className="text-teal ml-1">{sortDir === 'asc' ? '↑' : '↓'}</span>
+  if (col !== sortKey) return <span aria-hidden="true" className="text-gray-200 ml-1">↕</span>
+  return <span aria-hidden="true" className="text-teal ml-1">{sortDir === 'asc' ? '↑' : '↓'}</span>
+}
+
+// En-tête triable : le tri passe par un bouton (atteignable au clavier) et l'ordre
+// courant est exposé par aria-sort sur la colonne active.
+function SortHeader({
+  col, sortKey, sortDir, onSort, className, children,
+}: {
+  col: SortKey; sortKey: SortKey; sortDir: SortDir; onSort: (col: SortKey) => void
+  className: string; children: React.ReactNode
+}) {
+  const active = col === sortKey
+  return (
+    <th className={className} aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}>
+      <button
+        type="button"
+        onClick={() => onSort(col)}
+        className="inline-flex items-center min-h-11 md:min-h-0 font-semibold uppercase tracking-wider hover:text-gray-700 transition-colors rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+      >
+        {children}<SortArrow col={col} sortKey={sortKey} sortDir={sortDir} />
+      </button>
+    </th>
+  )
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
@@ -156,7 +181,7 @@ export default function ApartmentsClient({
     })
   }, [apartments, occupation, payment, sortKey, sortDir])
 
-  const thCls = 'text-left px-5 py-3 font-semibold cursor-pointer select-none hover:text-gray-700 transition-colors'
+  const thCls = 'text-left px-5 py-3 font-semibold select-none'
 
   return (
     <div className="space-y-6">
@@ -175,7 +200,7 @@ export default function ApartmentsClient({
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider w-28 shrink-0">Loyer {mois}</span>
           <Toggle active={payment.has('encaisse')} onClick={() => togglePay('encaisse')} colorCls="bg-green-50 text-green-700 border-green-200">Encaissé</Toggle>
-          <Toggle active={payment.has('non_encaisse')} onClick={() => togglePay('non_encaisse')} colorCls="bg-red-50 text-red-600 border-red-200">Non encaissé</Toggle>
+          <Toggle active={payment.has('non_encaisse')} onClick={() => togglePay('non_encaisse')} colorCls="bg-red-50 text-red-700 border-red-200">Non encaissé</Toggle>
         </div>
       </div>
 
@@ -184,21 +209,21 @@ export default function ApartmentsClient({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-gray-100 text-xs text-gray-400 uppercase tracking-wider">
-              <th className={thCls} onClick={() => handleSort('number')}>
-                Appt <SortArrow col="number" sortKey={sortKey} sortDir={sortDir} />
-              </th>
-              <th className={thCls} onClick={() => handleSort('tenant')}>
-                Locataire <SortArrow col="tenant" sortKey={sortKey} sortDir={sortDir} />
-              </th>
-              <th className={`${thCls} hidden md:table-cell`} onClick={() => handleSort('status')}>
-                Statut <SortArrow col="status" sortKey={sortKey} sortDir={sortDir} />
-              </th>
-              <th className={thCls} onClick={() => handleSort('payment')}>
-                Loyer {mois} <SortArrow col="payment" sortKey={sortKey} sortDir={sortDir} />
-              </th>
-              <th className={`${thCls} text-right hidden sm:table-cell`} onClick={() => handleSort('price')}>
-                CC/mois <SortArrow col="price" sortKey={sortKey} sortDir={sortDir} />
-              </th>
+              <SortHeader col="number" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className={thCls}>
+                Appt
+              </SortHeader>
+              <SortHeader col="tenant" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className={thCls}>
+                Locataire
+              </SortHeader>
+              <SortHeader col="status" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className={`${thCls} hidden md:table-cell`}>
+                Statut
+              </SortHeader>
+              <SortHeader col="payment" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className={thCls}>
+                Loyer {mois}
+              </SortHeader>
+              <SortHeader col="price" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className={`${thCls} text-right hidden sm:table-cell`}>
+                CC/mois
+              </SortHeader>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-50">
@@ -214,11 +239,21 @@ export default function ApartmentsClient({
                 onClick={() => router.push(`/admin/apartments/${apt.number}`)}
                 className="hover:bg-gray-50 transition-colors cursor-pointer"
               >
-                <td className="px-5 py-3 font-bold text-gray-900">{apt.number}</td>
+                <td className="px-5 py-3 font-bold text-gray-900">
+                  {/* Lien explicite pour le clavier ; le clic sur la ligne reste disponible à la souris. */}
+                  <Link
+                    href={`/admin/apartments/${apt.number}`}
+                    onClick={e => e.stopPropagation()}
+                    aria-label={`Appartement ${apt.number}`}
+                    className="inline-flex items-center min-h-11 md:min-h-0 rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                  >
+                    {apt.number}
+                  </Link>
+                </td>
                 <td className="px-5 py-3 text-gray-700">
                   {apt.tenant_last_name
                     ? `${apt.tenant_first_name ?? ''} ${apt.tenant_last_name}`.trim()
-                    : <span className="text-gray-300 italic">Vacant</span>
+                    : <span className="text-gray-400 italic">Vacant</span>
                   }
                 </td>
                 <td className="px-5 py-3 hidden md:table-cell"><StatusBadge apt={apt} /></td>

@@ -99,3 +99,28 @@ describe('AdminNavbar — hamburger menu (mobile)', () => {
     await user.click(links[links.length - 1])
   })
 })
+
+describe('AdminNavbar — accessibilité', () => {
+  it('signale la page active (aria-current) et nomme la navigation', () => {
+    vi.mocked(usePathname).mockReturnValue('/admin/apartments')
+    render(<AdminNavbar role="admin" />)
+    const nav = screen.getByRole('navigation', { name: 'Navigation administration' })
+    const links = nav.querySelectorAll('a')
+    const active = [...links].filter(a => a.getAttribute('aria-current') === 'page').map(a => a.textContent)
+    expect(active).toEqual(['Appartements'])
+  })
+
+  it('expose aria-expanded / aria-controls et referme le menu avec Échap', async () => {
+    const user = userEvent.setup()
+    render(<AdminNavbar role="admin" />)
+    const burger = screen.getByRole('button', { name: /menu/i })
+    expect(burger).toHaveAttribute('aria-expanded', 'false')
+    await user.click(burger)
+    expect(burger).toHaveAttribute('aria-expanded', 'true')
+    expect(document.getElementById(burger.getAttribute('aria-controls')!)).toBeInTheDocument()
+    await user.keyboard('a')
+    expect(burger).toHaveAttribute('aria-expanded', 'true')
+    await user.keyboard('{Escape}')
+    expect(burger).toHaveAttribute('aria-expanded', 'false')
+  })
+})

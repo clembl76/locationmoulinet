@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Apartment } from '@/components/ApartmentCard'
 
@@ -118,5 +118,42 @@ describe('HomeClient — indisponibilité temporaire', () => {
     expect(screen.getByText('2 / 3')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Indisponible' }))
     expect(screen.getByText(/Appartement 12/i)).toBeInTheDocument()
+  })
+})
+
+describe('HomeClient — accessibilité', () => {
+  it("expose l'état des filtres de statut (aria-pressed) et leur zone tactile", async () => {
+    const user = userEvent.setup()
+    render(<HomeClient apartments={apartments} />)
+    const loue = screen.getByRole('button', { name: 'Loué' })
+    expect(loue).toHaveAttribute('aria-pressed', 'true')
+    expect(loue.className).toContain('min-h-11')
+    await user.click(loue)
+    expect(loue).toHaveAttribute('aria-pressed', 'false')
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+  })
+
+  it('nomme les curseurs de surface et de prix et décrit leur valeur', async () => {
+    render(<HomeClient apartments={apartments} />)
+    expect(screen.getByRole('slider', { name: /Surface max\./ })).toHaveAttribute('aria-valuetext', 'Toutes')
+    expect(screen.getByRole('slider', { name: /Prix CC max\./ })).toHaveAttribute('aria-valuetext', 'Tous')
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+  })
+
+  it('met à jour la description des curseurs', async () => {
+    render(<HomeClient apartments={apartments} />)
+    const price = screen.getByRole('slider', { name: /Prix CC max\./ })
+    fireEvent.change(price, { target: { value: '600' } })
+    expect(price).toHaveAttribute('aria-valuetext', '600 €')
+    const surface = screen.getByRole('slider', { name: /Surface max\./ })
+    fireEvent.change(surface, { target: { value: '30' } })
+    expect(surface).toHaveAttribute('aria-valuetext', '30 m²')
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+  })
+
+  it("annonce le nombre d'appartements affichés", async () => {
+    render(<HomeClient apartments={apartments} />)
+    expect(screen.getByText('2 appartement(s) affiché(s) sur 2').closest('[aria-live]')).toHaveAttribute('aria-live', 'polite')
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
   })
 })

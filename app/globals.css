@@ -7,6 +7,33 @@
   --color-teal: oklch(40% 0.09 195);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  /* Accessibilité — contrastes (WCAG AA, 4,5:1 pour le texte courant).
+     Ces teintes servent quasi exclusivement de couleur de texte dans le projet, mais les
+     valeurs Tailwind par défaut sont trop claires sur fond blanc : gray-400 2,6:1,
+     red-500 3,8:1, green-600 3,2:1, amber-600 3,2:1. On les remplace ici par la teinte
+     conforme la plus proche (gray-500, red-600, green-700, amber-700) plutôt que de
+     modifier les ~280 classes dans le code : les nouveaux écrans restent conformes
+     par défaut. */
+  --color-gray-400: oklch(55.1% 0.027 264.364);
+  --color-red-400: oklch(57.7% 0.245 27.325);
+  --color-red-500: oklch(57.7% 0.245 27.325);
+  --color-green-600: oklch(52.7% 0.154 150.069);
+  --color-amber-500: oklch(55.5% 0.163 48.998);
+  --color-amber-600: oklch(55.5% 0.163 48.998);
+}
+
+/* Accessibilité — zones tactiles ≥ 44px sur mobile (standard d'AGENTS.md) pour tous les
+   champs de saisie, y compris les champs compacts de l'admin. Couche `base` : une classe
+   utilitaire explicite (ex. `min-h-0`) reste prioritaire. */
+@layer base {
+  @media (width < 48rem) {
+    input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'], [type='color']),
+    select,
+    textarea {
+      min-height: 2.75rem;
+    }
+  }
 }
 
 body {

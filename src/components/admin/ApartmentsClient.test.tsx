@@ -181,3 +181,34 @@ describe('ApartmentsClient — état du loyer du mois (payé / partiel / impayé
     expect(screen.queryByText('Leroy')).not.toBeInTheDocument()
   })
 })
+
+describe('ApartmentsClient — accessibilité', () => {
+  it('donne un lien clavier vers chaque fiche appartement', () => {
+    render(<ApartmentsClient apartments={apartments} initialStatus={null} mois="septembre" />)
+    expect(screen.getByRole('link', { name: 'Appartement 3' })).toHaveAttribute('href', '/admin/apartments/3')
+  })
+
+  it('trie via des boutons et expose le tri courant (aria-sort)', async () => {
+    const user = userEvent.setup()
+    render(<ApartmentsClient apartments={apartments} initialStatus={null} mois="septembre" />)
+    const apptBtn = screen.getByRole('button', { name: 'Appt' })
+    expect(apptBtn.closest('th')).toHaveAttribute('aria-sort', 'ascending')
+    await user.click(apptBtn)
+    expect(apptBtn.closest('th')).toHaveAttribute('aria-sort', 'descending')
+    const priceBtn = screen.getByRole('button', { name: 'CC/mois' })
+    expect(priceBtn.closest('th')).not.toHaveAttribute('aria-sort')
+    priceBtn.focus()
+    await user.keyboard('{Enter}')
+    expect(priceBtn.closest('th')).toHaveAttribute('aria-sort', 'ascending')
+    expect(apptBtn.closest('th')).not.toHaveAttribute('aria-sort')
+  })
+
+  it("expose l'état des filtres (aria-pressed)", async () => {
+    const user = userEvent.setup()
+    render(<ApartmentsClient apartments={apartments} initialStatus={null} mois="septembre" />)
+    const loue = screen.getByRole('button', { name: 'Loué' })
+    expect(loue).toHaveAttribute('aria-pressed', 'true')
+    await user.click(loue)
+    expect(loue).toHaveAttribute('aria-pressed', 'false')
+  })
+})

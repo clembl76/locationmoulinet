@@ -69,3 +69,42 @@ describe('Navbar — langue anglaise', () => {
     expect(screen.getAllByText('Apply').length).toBeGreaterThan(0)
   })
 })
+
+describe('Navbar — accessibilité', () => {
+  it('nomme la navigation principale', () => {
+    vi.mocked(useLang).mockReturnValue({ lang: 'fr' })
+    render(<Navbar />)
+    expect(screen.getByRole('navigation', { name: 'Navigation principale' })).toBeInTheDocument()
+  })
+
+  it('nomme la navigation en anglais', () => {
+    vi.mocked(useLang).mockReturnValue({ lang: 'en' })
+    render(<Navbar />)
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
+  })
+
+  it('expose aria-expanded et aria-controls sur le hamburger', async () => {
+    vi.mocked(useLang).mockReturnValue({ lang: 'fr' })
+    const user = userEvent.setup()
+    render(<Navbar />)
+    const burger = screen.getByRole('button', { name: 'Menu' })
+    expect(burger).toHaveAttribute('aria-expanded', 'false')
+    await user.click(burger)
+    expect(burger).toHaveAttribute('aria-expanded', 'true')
+    const menuId = burger.getAttribute('aria-controls')!
+    expect(document.getElementById(menuId)).toBeInTheDocument()
+  })
+
+  it('referme le menu mobile avec Échap, pas avec une autre touche', async () => {
+    vi.mocked(useLang).mockReturnValue({ lang: 'fr' })
+    const user = userEvent.setup()
+    render(<Navbar />)
+    const burger = screen.getByRole('button', { name: 'Menu' })
+    await user.click(burger)
+    await user.keyboard('a')
+    expect(burger).toHaveAttribute('aria-expanded', 'true')
+    await user.keyboard('{Escape}')
+    expect(burger).toHaveAttribute('aria-expanded', 'false')
+    expect(document.getElementById(burger.getAttribute('aria-controls')!)).toBeNull()
+  })
+})

@@ -100,3 +100,11 @@ describe('DocusignUrls — enregistrement', () => {
     expect(await screen.findByText('Erreur réseau')).toBeInTheDocument()
   })
 })
+
+describe('DocusignUrls — accessibilité', () => {
+  it('relie les libellés aux champs', () => {
+    render(<DocusignUrls {...defaultProps} />)
+    expect(screen.getByLabelText('Lien Bail (Docusign)').tagName).toBe('INPUT')
+    expect(screen.getByLabelText("Lien EDL d'entrée (Docusign)").tagName).toBe('INPUT')
+  })
+})

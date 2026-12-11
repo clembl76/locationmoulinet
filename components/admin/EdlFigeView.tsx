@@ -543,7 +543,7 @@ export default function EdlFigeView({
             <div><span className="text-gray-400">Chauffage : </span>{installation.heating}</div>
           )}
           {!installation?.hot_water && !installation?.heating && (
-            <p className="text-gray-300 italic">Non renseigné</p>
+            <p className="text-gray-400 italic">Non renseigné</p>
           )}
           <ChargesSection installation={installation} apartmentId={apt.apartment_id} />
         </div>
@@ -560,7 +560,7 @@ export default function EdlFigeView({
       >
         <div className="p-6 print:p-2">
           {keys.length === 0 ? (
-            <p className="text-sm text-gray-300 italic">Aucune clé</p>
+            <p className="text-sm text-gray-400 italic">Aucune clé</p>
           ) : (
             <table className="w-full text-sm">
               <thead>
@@ -593,7 +593,7 @@ export default function EdlFigeView({
         printBreakBefore
       >
         {inventory.length === 0 ? (
-          <p className="text-sm text-gray-300 italic p-6">Aucun item</p>
+          <p className="text-sm text-gray-400 italic p-6">Aucun item</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm" style={{ minWidth: edlType === 'sortie' ? 650 : 520 }}>
@@ -645,7 +645,7 @@ export default function EdlFigeView({
         onToggle={() => toggle('surfaces')}
       >
         {surfaces.length === 0 ? (
-          <p className="text-sm text-gray-300 italic p-6">Aucune surface</p>
+          <p className="text-sm text-gray-400 italic p-6">Aucune surface</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm" style={{ minWidth: edlType === 'sortie' ? 700 : 600 }}>

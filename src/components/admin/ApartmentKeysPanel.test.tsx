@@ -198,3 +198,30 @@ describe('ApartmentKeysPanel — échec du chargement', () => {
     log.mockRestore()
   })
 })
+
+describe('ApartmentKeysPanel — accessibilité', () => {
+  beforeEach(() => {
+    mockGetKeys.mockResolvedValue(baseKeys)
+    mockGetKeyTypes.mockResolvedValue(baseKeyTypes)
+    mockDelete.mockResolvedValue(undefined)
+  })
+
+  it('nomme la quantité et la suppression de chaque clé', async () => {
+    const user = userEvent.setup()
+    render(<ApartmentKeysPanel apartmentId="apt-1" />)
+    expect(await screen.findByRole('spinbutton', { name: 'Quantité — Vigik Immeuble' })).toHaveValue(2)
+    await user.click(screen.getByRole('button', { name: 'Supprimer Vigik Immeuble' }))
+    await waitFor(() => expect(mockDelete).toHaveBeenCalled())
+  })
+
+  it("expose l'état de l'accordéon et relie les libellés du formulaire d'ajout", async () => {
+    const user = userEvent.setup()
+    render(<ApartmentKeysPanel apartmentId="apt-1" />)
+    const toggle = screen.getByRole('button', { name: /Clés/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await screen.findByText('Vigik Immeuble')
+    await user.click(screen.getByRole('button', { name: '+ Ajouter' }))
+    expect(screen.getByLabelText('Type de clé').tagName).toBe('SELECT')
+    expect(screen.getByLabelText('Quantité')).toHaveAttribute('type', 'number')
+  })
+})

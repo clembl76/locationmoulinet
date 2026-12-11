@@ -75,7 +75,7 @@ export default function CaBarChartClient({
         <p className="text-xs text-gray-400">
           YTD{' '}:{' '}
           <span className="text-gray-900 font-semibold text-sm">{fmtEur(ytd)}</span>
-          <span className="ml-1 text-gray-300">({mode === 'cc' ? 'CC' : 'HC'})</span>
+          <span className="ml-1 text-gray-400">({mode === 'cc' ? 'CC' : 'HC'})</span>
         </p>
         {buildings.length > 1 && (
           <div className="flex items-center gap-3 flex-wrap justify-end">

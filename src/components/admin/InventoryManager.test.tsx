@@ -301,3 +301,47 @@ describe('InventoryManager — liste unique des pièces', () => {
     log.mockRestore()
   })
 })
+
+describe('InventoryManager — accessibilité', () => {
+  const two = [...apartments, ...vacantApartments]
+  const row = {
+    id: 'r1', item_id: 'r1', item_name: 'Lit', item_category: 'Meuble ou objet', room: 'Chambre',
+    quantity: 1, condition: null, notes: null, item_unit_price: null, item_reference_url: 'https://exemple.fr/lit',
+  }
+
+  beforeEach(() => {
+    mockGetAllItems.mockResolvedValue([
+      { id: 'i1', name: 'Lit', category: 'Meuble ou objet', default_room: 'Chambre', reference_url: null, unit_price: null, labor_cost: null },
+    ])
+    mockGetInventory.mockReset()
+    mockGetInventory.mockResolvedValue([row])
+  })
+
+  it("relie le libellé du sélecteur d'appartement", () => {
+    render(<InventoryManager apartments={two} />)
+    expect(screen.getByLabelText('Appartement').tagName).toBe('SELECT')
+  })
+
+  it("nomme les champs d'une ligne d'inventaire et sa suppression", async () => {
+    render(<InventoryManager apartments={two} initialAptId="apt-1" />)
+    expect(await screen.findByRole('combobox', { name: 'Pièce — Lit' })).toHaveValue('Chambre')
+    expect(screen.getByRole('spinbutton', { name: 'Quantité — Lit' })).toHaveValue(1)
+    expect(screen.getByRole('combobox', { name: 'État — Lit' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Commentaire — Lit' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Supprimer Lit' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /réf de Lit \(nouvel onglet\)/ })).toHaveAttribute('target', '_blank')
+  })
+
+  it('nomme les filtres et relie les libellés du formulaire d\'ajout', async () => {
+    const user = userEvent.setup()
+    render(<InventoryManager apartments={two} initialAptId="apt-1" />)
+    await screen.findByText('Lit', { selector: 'p' })
+    expect(screen.getByRole('textbox', { name: "Filtrer par nom d'item" })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Filtrer par pièce' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Filtrer par catégorie' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '+ Ajouter un item' }))
+    expect(screen.getByLabelText('Item')).toHaveAttribute('type', 'text')
+    expect(screen.getByRole('listbox', { name: 'Item à ajouter' })).toBeInTheDocument()
+    expect(screen.getAllByLabelText('Pièce').some(el => el.tagName === 'SELECT')).toBe(true)
+  })
+})

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useId, useState, useTransition } from 'react'
 import { useKeyedLoad } from '@/lib/useKeyedLoad'
 import type { ApartmentWithLease } from '@/lib/adminData'
 import { generateQuittancesForMonthsAction, getRentsForYearAction } from '@/app/admin/payments/quittancesActions'
@@ -16,6 +16,7 @@ function fmtAmount(r: RentInfo) {
 }
 
 export default function QuittancesGenerator({ apartments }: { apartments: ApartmentWithLease[] }) {
+  const uid = useId()
   const now = new Date()
   const [leaseId, setLeaseId]       = useState(apartments[0]?.lease_id ?? '')
   const [aptNumber, setAptNumber]   = useState(apartments[0]?.apartment_number ?? '')
@@ -69,10 +70,10 @@ export default function QuittancesGenerator({ apartments }: { apartments: Apartm
       {/* Sélecteurs appartement + année */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">
+          <label htmlFor={`${uid}-f1`} className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">
             Appartement
           </label>
-          <select
+          <select id={`${uid}-f1`}
             value={leaseId}
             onChange={e => {
               const apt = apartments.find(a => a.lease_id === e.target.value)
@@ -91,10 +92,10 @@ export default function QuittancesGenerator({ apartments }: { apartments: Apartm
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">
+          <label htmlFor={`${uid}-f2`} className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">
             Année
           </label>
-          <select
+          <select id={`${uid}-f2`}
             value={year}
             onChange={e => { setYear(Number(e.target.value)); resetSelection() }}
             className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal/30"
@@ -118,7 +119,7 @@ export default function QuittancesGenerator({ apartments }: { apartments: Apartm
         {loadingRents ? (
           <p className="text-sm text-gray-400">Chargement…</p>
         ) : loadError ? (
-          <p className="text-sm text-red-500">{loadError}</p>
+          <p role="alert" className="text-sm text-red-500">{loadError}</p>
         ) : rents.length === 0 ? (
           <p className="text-sm text-gray-400 italic">
             Aucun loyer enregistré pour {year}.

@@ -19,8 +19,10 @@ function Toggle({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`text-xs font-semibold px-3 py-1 rounded-full border transition-all ${
+      aria-pressed={active}
+      className={`min-h-11 md:min-h-0 text-xs font-semibold px-3 py-1 rounded-full border transition-all ${
         active ? colorCls : 'bg-gray-50 text-gray-400 border-gray-200'
       }`}
     >
@@ -183,14 +185,14 @@ export default function MoisLoyersClient({
                 </div>
               </div>
               {grandTotal > 0 && (
-                <p className="text-xs text-gray-300 pt-1">
+                <p className="text-xs text-gray-400 pt-1">
                   Total attendu : {grandTotal.toLocaleString('fr-FR')} €/mois
                 </p>
               )}
             </div>
             <Link
               href="/admin/apartments"
-              className="ml-auto text-xs text-teal hover:underline flex-shrink-0"
+              className="ml-auto inline-flex items-center min-h-11 md:min-h-0 text-xs text-teal hover:underline flex-shrink-0"
             >
               Voir les appartements →
             </Link>

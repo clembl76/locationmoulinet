@@ -46,10 +46,10 @@ function SortBtn({
     <button
       type="button"
       onClick={() => onToggle(col)}
-      className="flex items-center gap-1 hover:text-gray-900 transition-colors"
+      className="flex items-center gap-1 min-h-11 -my-3 md:min-h-0 md:my-0 hover:text-gray-900 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
     >
       {label}
-      {sortKey === col ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ' ↕'}
+      <span aria-hidden="true">{sortKey === col ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ' ↕'}</span>
     </button>
   )
 }
@@ -77,6 +77,11 @@ export default function AdminActionsTable({ actions }: { actions: AdminAction[] 
     return rows
   }, [actions, sortKey, sortDir])
 
+  function ariaSort(col: SortKey): 'ascending' | 'descending' | 'none' {
+    if (sortKey !== col) return 'none'
+    return sortDir === 'asc' ? 'ascending' : 'descending'
+  }
+
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
       setSortDir(d => d === 'asc' ? 'desc' : 'asc')
@@ -95,11 +100,11 @@ export default function AdminActionsTable({ actions }: { actions: AdminAction[] 
           <table className="w-full text-sm" style={{ minWidth: 720 }}>
             <thead>
               <tr className="text-xs font-semibold text-gray-400 uppercase tracking-wider border-b border-gray-50">
-                <th className="text-left px-4 py-3"><SortBtn col="title" label="Titre" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
-                <th className="text-left px-4 py-3"><SortBtn col="apartmentNumber" label="Appartement" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
-                <th className="text-left px-4 py-3"><SortBtn col="tenantName" label="Locataire / candidat" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
-                <th className="text-left px-4 py-3"><SortBtn col="owner" label="Owner" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
-                <th className="text-left px-4 py-3"><SortBtn col="dueDate" label="Date limite" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
+                <th className="text-left px-4 py-3" aria-sort={ariaSort('title')}><SortBtn col="title" label="Titre" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
+                <th className="text-left px-4 py-3" aria-sort={ariaSort('apartmentNumber')}><SortBtn col="apartmentNumber" label="Appartement" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
+                <th className="text-left px-4 py-3" aria-sort={ariaSort('tenantName')}><SortBtn col="tenantName" label="Locataire / candidat" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
+                <th className="text-left px-4 py-3" aria-sort={ariaSort('owner')}><SortBtn col="owner" label="Owner" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
+                <th className="text-left px-4 py-3" aria-sort={ariaSort('dueDate')}><SortBtn col="dueDate" label="Date limite" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} /></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">

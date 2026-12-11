@@ -153,3 +153,13 @@ describe('QuittancesGenerator — chargement des loyers', () => {
     expect(screen.getByRole('button', { name: 'Sélectionner au moins un mois' })).toBeDisabled()
   })
 })
+
+describe('QuittancesGenerator — accessibilité', () => {
+  it('relie les libellés Appartement et Année à leurs listes', async () => {
+    mockGetRentsForYear.mockResolvedValue([])
+    render(<QuittancesGenerator apartments={apartments} />)
+    expect(screen.getByLabelText(/Appartement/).tagName).toBe('SELECT')
+    expect(screen.getByLabelText(/Année/).tagName).toBe('SELECT')
+    await waitFor(() => expect(mockGetRentsForYear).toHaveBeenCalled())
+  })
+})

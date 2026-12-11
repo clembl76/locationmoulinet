@@ -57,7 +57,7 @@ function ServiceSection({ lang }: { lang: 'fr' | 'en' }) {
           {benefits.map(b => (
             <div key={b.title} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 flex flex-col gap-3">
               <div className="w-11 h-11 rounded-full bg-teal/10 flex items-center justify-center flex-shrink-0">
-                <svg className="w-5 h-5 text-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg aria-hidden="true" className="w-5 h-5 text-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={b.d} />
                 </svg>
               </div>
@@ -104,12 +104,13 @@ function FilterBar({
   ]
 
   return (
-    <div className="flex flex-wrap items-center gap-2 mb-8">
+    <div role="group" aria-label={lang === 'fr' ? 'Filtres' : 'Filters'} className="flex flex-wrap items-center gap-2 mb-8">
       {statusDefs.map(({ key, labelFr, labelEn }) => {
         const active = filters.statuses.has(key)
         return (
-          <button key={key} onClick={() => toggleStatus(key)}
-            className={`text-xs font-semibold px-4 py-2 rounded-full border transition-all ${
+          <button key={key} type="button" onClick={() => toggleStatus(key)}
+            aria-pressed={active}
+            className={`min-h-11 text-xs font-semibold px-4 py-2 rounded-full border transition-all ${
               active ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'
             }`}>
             {lang === 'fr' ? labelFr : labelEn}
@@ -117,9 +118,10 @@ function FilterBar({
         )
       })}
 
-      <div className="flex items-center gap-2.5 rounded-full border border-gray-200 bg-white px-4 py-2 ml-auto">
+      <label className="flex items-center gap-2.5 min-h-11 rounded-full border border-gray-200 bg-white px-4 py-2 ml-auto has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-teal">
         <span className="text-xs text-gray-500 whitespace-nowrap">{lang === 'fr' ? 'Surface max.' : 'Max. area'}</span>
         <input type="range" min={surfaceBounds[0]} max={surfaceBounds[1]} step={1}
+          aria-valuetext={filters.maxSurface === surfaceBounds[1] ? (lang === 'fr' ? 'Toutes' : 'All') : `${filters.maxSurface} m²`}
           value={filters.maxSurface}
           onChange={e => onChange({ ...filters, maxSurface: Number(e.target.value) })}
           className="w-16 accent-teal h-1" />
@@ -128,11 +130,12 @@ function FilterBar({
             ? lang === 'fr' ? 'Tous' : 'All'
             : `≤ ${filters.maxSurface} m²`}
         </span>
-      </div>
+      </label>
 
-      <div className="flex items-center gap-2.5 rounded-full border border-gray-200 bg-white px-4 py-2">
+      <label className="flex items-center gap-2.5 min-h-11 rounded-full border border-gray-200 bg-white px-4 py-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-teal">
         <span className="text-xs text-gray-500 whitespace-nowrap">{lang === 'fr' ? 'Prix CC max.' : 'Max. price'}</span>
         <input type="range" min={priceBounds[0]} max={priceBounds[1]} step={10}
+          aria-valuetext={filters.maxPrice === priceBounds[1] ? (lang === 'fr' ? 'Tous' : 'All') : `${filters.maxPrice} €`}
           value={filters.maxPrice}
           onChange={e => onChange({ ...filters, maxPrice: Number(e.target.value) })}
           className="w-16 accent-teal h-1" />
@@ -141,7 +144,7 @@ function FilterBar({
             ? lang === 'fr' ? 'Tous' : 'All'
             : `≤ ${filters.maxPrice} €`}
         </span>
-      </div>
+      </label>
     </div>
   )
 }
@@ -208,8 +211,13 @@ export default function HomeClient({ apartments }: { apartments: Apartment[] }) 
           <h2 className="text-2xl font-bold text-gray-900">
             {lang === 'fr' ? 'Nos appartements' : 'Our apartments'}
           </h2>
-          <span className="text-sm text-gray-400">
-            {displayed.length} / {apartments.length}
+          <span className="text-sm text-gray-400" aria-live="polite">
+            <span aria-hidden="true">{displayed.length} / {apartments.length}</span>
+            <span className="sr-only">
+              {lang === 'fr'
+                ? `${displayed.length} appartement(s) affiché(s) sur ${apartments.length}`
+                : `${displayed.length} of ${apartments.length} apartments shown`}
+            </span>
           </span>
         </div>
 
@@ -247,7 +255,7 @@ export default function HomeClient({ apartments }: { apartments: Apartment[] }) 
             </a>
           </div>
         </div>
-        <div className="max-w-6xl mx-auto mt-8 pt-6 border-t border-gray-100 text-center text-xs text-gray-300">
+        <div className="max-w-6xl mx-auto mt-8 pt-6 border-t border-gray-100 text-center text-xs text-gray-400">
           © {new Date().getFullYear()} Location Moulinet
         </div>
       </footer>

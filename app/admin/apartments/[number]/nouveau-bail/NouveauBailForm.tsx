@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState, useTransition, useId, cloneElement, isValidElement } from 'react'
 import { createBailAction } from './actions'
 import { FAMILY_STATUSES } from '@/lib/familyStatus'
 import { buttonClass } from '@/lib/buttonStyles'
@@ -17,20 +17,22 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   )
 }
 
+// Le <label> est relié à son contrôle unique par un id généré (useId + cloneElement).
 function Field({
   label,
   children,
 }: {
   label: string
-  children: React.ReactNode
+  children: React.ReactElement<{ id?: string }>
 }) {
+  const id = useId()
   return (
     <div className="flex flex-col gap-1">
-      <label className="text-sm text-gray-600">
+      <label htmlFor={id} className="text-sm text-gray-600">
         {label}
-        <span className="text-red-400 ml-0.5">*</span>
+        <span className="text-red-400 ml-0.5" aria-hidden="true">*</span>
       </label>
-      {children}
+      {isValidElement(children) ? cloneElement(children, { id }) : children}
     </div>
   )
 }
@@ -128,7 +130,7 @@ export default function NouveauBailForm({ aptNumber }: { aptNumber: string }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">
+        <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">
           {error}
         </div>
       )}

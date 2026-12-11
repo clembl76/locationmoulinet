@@ -144,4 +144,23 @@ describe('AdminActionsTable — tri des colonnes', () => {
     expect(within(rows[0]).getByText('appt 2')).toBeInTheDocument()
     expect(within(rows[1]).getByText('appt 10')).toBeInTheDocument()
   })
+
+  describe('accessibilité du tri', () => {
+    it('expose le sens du tri via aria-sort et masque les flèches au lecteur d\'écran', async () => {
+      const user = userEvent.setup()
+      render(<AdminActionsTable actions={[makeAction({})]} />)
+      const dueHeader = screen.getByRole('columnheader', { name: 'Date limite' })
+      expect(dueHeader).toHaveAttribute('aria-sort', 'ascending')
+      expect(screen.getByRole('columnheader', { name: 'Titre' })).toHaveAttribute('aria-sort', 'none')
+      // Nom accessible sans la flèche décorative
+      expect(screen.getByRole('button', { name: 'Date limite' })).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Date limite' }))
+      expect(dueHeader).toHaveAttribute('aria-sort', 'descending')
+
+      await user.click(screen.getByRole('button', { name: 'Titre' }))
+      expect(screen.getByRole('columnheader', { name: 'Titre' })).toHaveAttribute('aria-sort', 'ascending')
+      expect(dueHeader).toHaveAttribute('aria-sort', 'none')
+    })
+  })
 })

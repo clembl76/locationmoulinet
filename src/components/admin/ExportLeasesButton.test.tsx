@@ -37,3 +37,10 @@ describe('ExportLeasesButton — changement d\'année', () => {
     )
   })
 })
+
+describe('ExportLeasesButton — accessibilité', () => {
+  it("nomme la liste des années d'export", () => {
+    render(<ExportLeasesButton currentYear={2026} />)
+    expect(screen.getByRole('combobox', { name: "Année de l'export des baux" })).toHaveValue('2026')
+  })
+})

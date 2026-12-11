@@ -50,7 +50,8 @@ function ApartmentPhoto({ number }: { number: string }) {
 
   const cover = photos[0]
   return (
-    <Image src={cover.src} alt={cover.name} fill className="object-cover"
+    // alt vide : la photo est décorative, le lien parent porte déjà le nom de l'appartement.
+    <Image src={cover.src} alt="" fill className="object-cover"
       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" unoptimized />
   )
 }

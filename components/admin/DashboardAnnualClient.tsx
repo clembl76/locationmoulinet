@@ -17,7 +17,8 @@ function Toggle({
     <button
       type="button"
       onClick={onClick}
-      className={`text-xs font-semibold px-3 py-1 rounded-full border transition-all ${
+      aria-pressed={active}
+      className={`min-h-11 md:min-h-0 text-xs font-semibold px-3 py-1 rounded-full border transition-all ${
         active
           ? (colorCls ?? TOGGLE_ACTIVE_CLS)
           : 'bg-gray-50 text-gray-400 border-gray-200'

@@ -111,3 +111,16 @@ describe('MoisLoyersClient — loyer partiel', () => {
     expect(screen.getByText('Encaissé — 500 €')).toBeInTheDocument()
   })
 })
+
+describe('MoisLoyersClient — accessibilité', () => {
+  it("expose l'état des filtres (aria-pressed) et ne soumet aucun formulaire", async () => {
+    const user = userEvent.setup()
+    render(<MoisLoyersClient apartments={[makeApt({})]} mois="septembre 2026" />)
+    const moulinet = screen.getByRole('button', { name: 'Moulinet' })
+    expect(moulinet).toHaveAttribute('type', 'button')
+    const before = moulinet.getAttribute('aria-pressed')
+    expect(before === 'true' || before === 'false').toBe(true)
+    await user.click(moulinet)
+    expect(moulinet.getAttribute('aria-pressed')).not.toBe(before)
+  })
+})

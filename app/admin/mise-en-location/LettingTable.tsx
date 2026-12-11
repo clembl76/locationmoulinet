@@ -45,7 +45,7 @@ export default function LettingTable({
 
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
       <table className="w-full text-sm" style={{ minWidth: 560 }}>
         <thead className="bg-gray-50 border-b border-gray-100">
           <tr className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
@@ -54,7 +54,7 @@ export default function LettingTable({
             <th className="text-left px-4 py-3">Disponible le</th>
             <th className="text-right px-4 py-3">Visites</th>
             <th className="text-right px-4 py-3">Candidatures</th>
-            <th className="w-8 px-2 py-3"></th>
+            <th className="w-8 px-2 py-3"><span className="sr-only">Dépliage</span></th>
           </tr>
         </thead>
         <tbody>
@@ -70,10 +70,26 @@ export default function LettingTable({
                   className={`border-t border-gray-50 transition-colors ${hasCandidates ? 'cursor-pointer hover:bg-gray-50/70' : ''} ${isOpen ? 'bg-blue-50/40' : ''}`}
                 >
                   <td className="px-4 py-3">
-                    <p className="font-medium text-gray-900">
-                      Apt n°{apt.number}
-                      {apt.floor_label && <span className="font-normal text-gray-400"> · {apt.floor_label}</span>}
-                    </p>
+                    {/* Le dépliage passe par un vrai bouton pour être atteignable au clavier ;
+                        le clic sur la ligne entière reste disponible à la souris. */}
+                    {hasCandidates ? (
+                      <button
+                        type="button"
+                        onClick={e => { e.stopPropagation(); setOpenApt(isOpen ? null : apt.number) }}
+                        aria-expanded={isOpen}
+                        aria-controls={`letting-candidates-${apt.id}`}
+                        className="font-medium text-gray-900 text-left rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                      >
+                        Apt n°{apt.number}
+                        {apt.floor_label && <span className="font-normal text-gray-400"> · {apt.floor_label}</span>}
+                        <span className="sr-only"> — {isOpen ? 'masquer' : 'afficher'} les candidatures</span>
+                      </button>
+                    ) : (
+                      <p className="font-medium text-gray-900">
+                        Apt n°{apt.number}
+                        {apt.floor_label && <span className="font-normal text-gray-400"> · {apt.floor_label}</span>}
+                      </p>
+                    )}
                     <p className="text-xs text-gray-400">{apt.building_short_name} · {apt.rent_including_charges} €/mois CC</p>
                   </td>
                   <td className="px-4 py-3">
@@ -87,27 +103,27 @@ export default function LettingTable({
                     {apt.status === 'available' ? 'Maintenant' : fmtDate(apt.available_from)}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <span className={`text-sm font-semibold ${Number(apt.visit_count) > 0 ? 'text-teal' : 'text-gray-300'}`}>
+                    <span className={`text-sm font-semibold ${Number(apt.visit_count) > 0 ? 'text-teal' : 'text-gray-400'}`}>
                       {apt.visit_count}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <span className={`text-sm font-semibold ${Number(apt.candidate_count) > 0 ? 'text-gray-900' : 'text-gray-300'}`}>
+                    <span className={`text-sm font-semibold ${Number(apt.candidate_count) > 0 ? 'text-gray-900' : 'text-gray-400'}`}>
                       {apt.candidate_count}
                     </span>
                   </td>
                   <td className="px-2 py-3 text-gray-400 text-xs text-center">
                     {hasCandidates && (
-                      <span className="select-none">{isOpen ? '▲' : '▼'}</span>
+                      <span className="select-none" aria-hidden="true">{isOpen ? '▲' : '▼'}</span>
                     )}
                   </td>
                 </tr>
 
                 {/* Candidatures expandables */}
                 {isOpen && aptCandidates.length > 0 && (
-                  <tr key={`${apt.id}-candidates`}>
+                  <tr key={`${apt.id}-candidates`} id={`letting-candidates-${apt.id}`}>
                     <td colSpan={6} className="px-0 py-0 bg-blue-50/20 border-t border-blue-100">
-                      <div className="overflow-x-auto">
+                      <div className="relative overflow-x-auto">
                       <table className="w-full text-sm" style={{ minWidth: 600 }}>
                         <thead>
                           <tr className="text-xs font-semibold text-gray-400 uppercase tracking-wider border-b border-blue-100">
@@ -117,7 +133,7 @@ export default function LettingTable({
                             <th className="text-left px-4 py-2">Garant</th>
                             <th className="text-left px-4 py-2">Statut</th>
                             <th className="text-left px-4 py-2">Reçu le</th>
-                            <th className="px-4 py-2"></th>
+                            <th className="px-4 py-2"><span className="sr-only">Fiche</span></th>
                           </tr>
                         </thead>
                         <tbody>
@@ -156,6 +172,7 @@ export default function LettingTable({
                                   href={`/admin/mise-en-location/candidats/${c.application_id}`}
                                   className="text-xs text-teal hover:underline whitespace-nowrap"
                                   onClick={e => e.stopPropagation()}
+                                  aria-label={`Détail de la candidature de ${c.first_name} ${c.last_name.toUpperCase()}`}
                                 >
                                   Détail →
                                 </a>

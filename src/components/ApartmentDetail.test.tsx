@@ -147,3 +147,45 @@ describe('ApartmentDetail — panne de Drive (listes en 502)', () => {
     await waitFor(() => expect(container.querySelector('video')).toHaveAttribute('src', '/api/videos/stream/video-du-site'))
   })
 })
+
+describe('ApartmentDetail — accessibilité', () => {
+  const photos = [
+    { id: 'p1', name: '30-1-salon.jpg', src: '/p1.jpg', thumb: '/t1.jpg' },
+    { id: 'p2', name: '30-2-cuisine.jpg', src: '/p2.jpg', thumb: '/t2.jpg' },
+  ]
+  const videos = [{ id: 'v1', name: 'visite.mp4', src: '/v1.mp4', mimeType: 'video/mp4' }]
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve(url.startsWith('/api/photos/') ? { photos } : { videos }),
+    } as Response)))
+  })
+
+  it("décrit la photo affichée par l'appartement et sa position, pas par le nom de fichier", async () => {
+    render(<ApartmentDetail apartment={apartment} />)
+    expect(await screen.findByAltText('Appartement 30 — photo 1/3')).toBeInTheDocument()
+    expect(screen.queryByAltText('30-1-salon.jpg')).not.toBeInTheDocument()
+  })
+
+  it('nomme les miniatures, expose la sélection et nomme la vidéo', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<ApartmentDetail apartment={apartment} />)
+    const first = await screen.findByRole('button', { name: 'Afficher photo 1/3' })
+    const video = screen.getByRole('button', { name: 'Afficher vidéo 3/3' })
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(video).toHaveAttribute('aria-pressed', 'false')
+    await user.click(video)
+    expect(video).toHaveAttribute('aria-pressed', 'true')
+    expect(container.querySelector('video')).toHaveAttribute('aria-label', 'Appartement 30 — vidéo 3/3')
+  })
+
+  it("place le bouton de l'accordéon dans le titre (et non l'inverse)", async () => {
+    render(<ApartmentDetail apartment={apartment} />)
+    const btn = screen.getByRole('button', { name: /quartier & commodités/i })
+    expect(btn).toHaveAttribute('aria-expanded', 'true')
+    expect(btn.closest('h2')).not.toBeNull()
+    expect(btn.querySelector('h2')).toBeNull()
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+  })
+})

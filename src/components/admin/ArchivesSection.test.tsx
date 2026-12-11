@@ -94,3 +94,10 @@ describe('ArchivesSection — navigation', () => {
     expect(mockRouterPush).not.toHaveBeenCalled()
   })
 })
+
+describe('ArchivesSection — accessibilité', () => {
+  it('nomme la liste des baux archivés', () => {
+    render(<ArchivesSection archivedLeases={leases} />)
+    expect(screen.getByRole('combobox', { name: 'Bail archivé à consulter' })).toBeInTheDocument()
+  })
+})

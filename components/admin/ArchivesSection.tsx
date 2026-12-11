@@ -29,6 +29,7 @@ export default function ArchivesSection({
         ) : (
           <div className="flex items-center gap-3">
             <select
+              aria-label="Bail archivé à consulter"
               value={selectedLeaseId}
               onChange={e => setSelectedLeaseId(e.target.value)}
               className="flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-700 focus:outline-none focus:ring-2 focus:ring-teal"
